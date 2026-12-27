@@ -1,0 +1,6 @@
+{
+  "name": "FortuneTycoon",
+  "description": "Премиальный экономический симулятор-кликер. Пройдите путь от классических Жигулей до элитных гиперкаров, крипто-империи и звания Олигарха!",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

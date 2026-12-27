@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user account metadata isolated strictly per user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Player display nickname."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional Google account email (strictly private to owner)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "nickname",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSaveSnapshot": {
+      "title": "CloudSaveSnapshot",
+      "description": "Full encrypted/signed FortuneTycoon save snapshot including profile cosmetics, assets, and compressed profile photo.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this cloud save."
+        },
+        "backupPayload": {
+          "type": "string",
+          "description": "SHA-256 signed BackupSerializer v2 payload string containing full game state, cosmetics, cars, businesses, phones, SIM numbers, NFTs, crypto, and promos."
+        },
+        "avatarBase64": {
+          "type": "string",
+          "description": "Optional Base64 JPEG of the player's profile avatar photo."
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Current player nickname for cloud save summary display."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current player level."
+        },
+        "balance": {
+          "type": "integer",
+          "description": "Current cash balance."
+        },
+        "prestigeLevel": {
+          "type": "integer",
+          "description": "Current prestige level."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Client app version that generated the save."
+        },
+        "updatedTimestampMs": {
+          "type": "integer",
+          "description": "Epoch millis when the snapshot was synced."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "backupPayload",
+        "nickname",
+        "level",
+        "balance",
+        "prestigeLevel",
+        "appVersion",
+        "updatedTimestampMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Per-user private account document."
+    },
+    "/users/{userId}/cloud_saves/{saveId}": {
+      "schema": {
+        "$ref": "#/entities/CloudSaveSnapshot"
+      },
+      "description": "User-scoped cloud backup snapshots including profile photo and full progress."
+    }
+  }
+}
