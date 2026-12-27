@@ -1,23 +1,27 @@
+# Gradle & Kotlin caches
+.gradle/
+.kotlin/
+build/
+/build/
+/app/build/
+.externalNativeBuild/
+.cxx/
+
+# Android Studio / IDE
+.idea/
 *.iml
-.gradle
-.kotlin
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
 .DS_Store
-/build
-/app/build
-/captures
-.externalNativeBuild
-.cxx
+/captures/
+*-debug.log
+
+# Local environment & secrets (keep .env.example tracked)
 local.properties
+/local.properties
 .env
 .env.*
 !.env.example
+
+# Signing keys & build outputs
 debug.keystore
 debug.keystore.base64
 *.keystore
@@ -25,6 +29,11 @@ debug.keystore.base64
 *.apk
 *.aab
 *.ap_
-*-debug.log
+
+# Firebase client credentials
 /app/google-services.json
 
+# AI Studio temporary assets, attachments & build outputs (70+ MB)
+public/assets/aistudio/
+.aistudio/
+.build-outputs/
