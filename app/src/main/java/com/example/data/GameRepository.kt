@@ -171,8 +171,7 @@ class GameRepository(private val gameDao: GameDao) {
     suspend fun deletePhoneNumber(id: Long) = gameDao.deletePhoneNumberById(id)
 
     suspend fun equipPhoneNumber(id: Long) {
-        gameDao.unequipAllPhoneNumbers()
-        gameDao.equipPhoneNumberById(id)
+        gameDao.equipPhoneNumberTransaction(id)
     }
 
     suspend fun getEquippedPhoneNumber(): OwnedPhoneNumber? = gameDao.getEquippedPhoneNumber()

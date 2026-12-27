@@ -5,12 +5,18 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import kotlin.math.sin
 
 object SoundEffects {
-    private val scope = CoroutineScope(Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Cap concurrent AudioTracks so rapid tapping on real Android devices never exhausts AudioFlinger
+    private val trackPermits = Semaphore(permits = 4)
 
     fun playTick() {
         scope.launch {
@@ -90,7 +96,6 @@ object SoundEffects {
 
     fun playPhoneRing() {
         scope.launch {
-            // Classic electronic telephone ring ring
             for (r in 0..1) {
                 playToneDirect(853f, 40, 0.20f)
                 delay(30)
@@ -111,39 +116,27 @@ object SoundEffects {
     }
 
     private suspend fun playToneDirect(frequency: Float, durationMs: Int, volume: Float) {
+        if (!trackPermits.tryAcquire()) return
+        var audioTrack: AudioTrack? = null
         try {
             val sampleRate = 8000
             val numSamples = (durationMs * sampleRate / 1000)
             if (numSamples <= 0) return
-            val sample = DoubleArray(numSamples)
             val generatedSnd = ShortArray(numSamples)
+            val fadeInSamples = (numSamples * 0.15).coerceAtLeast(1.0)
+            val fadeOutSamples = (numSamples * 0.85).coerceAtLeast(1.0)
 
             for (i in 0 until numSamples) {
-                // Primary wave
                 val primary = sin(2.0 * Math.PI * i / (sampleRate / frequency))
-                // Warm perfect-fifth overtone (1.5x) for a soft chime texture
                 val overtone = sin(2.0 * Math.PI * i / (sampleRate / (frequency * 1.5f))) * 0.3
-                sample[i] = (primary + overtone) / 1.3
-            }
-
-            for (i in 0 until numSamples) {
-                // Smooth 15% fade-in to prevent sharp clicks
-                val fadeIn = if (i < numSamples * 0.15) {
-                    (i.toDouble() / (numSamples * 0.15))
-                } else {
-                    1.0
-                }
-                // Linear decay over the remaining 85% of samples for a soft bell quality
-                val fadeOut = if (i > numSamples * 0.15) {
-                    1.0 - ((i - numSamples * 0.15) / (numSamples * 0.85))
-                } else {
-                    1.0
-                }
+                val sample = (primary + overtone) / 1.3
+                val fadeIn = if (i < fadeInSamples) i.toDouble() / fadeInSamples else 1.0
+                val fadeOut = if (i > fadeInSamples) (1.0 - ((i - fadeInSamples) / fadeOutSamples)).coerceAtLeast(0.0) else 1.0
                 val envelope = fadeIn * fadeOut
-                generatedSnd[i] = (sample[i] * 32767.0 * envelope * volume).toInt().toShort()
+                generatedSnd[i] = (sample * 32767.0 * envelope * volume).toInt().toShort()
             }
 
-            val audioTrack = AudioTrack.Builder()
+            audioTrack = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -161,12 +154,27 @@ object SoundEffects {
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
 
+            if (audioTrack.state != AudioTrack.STATE_INITIALIZED) {
+                return
+            }
+
             audioTrack.write(generatedSnd, 0, numSamples)
             audioTrack.play()
-            delay(durationMs.toLong() + 10)
-            audioTrack.release()
+            delay(durationMs.toLong() + 15L)
         } catch (e: Throwable) {
-            // fallback gracefully
+            DiagnosticsLogger.warn("SoundEffects", "Skipped audio playback: ${e.javaClass.simpleName}")
+        } finally {
+            withContext(NonCancellable) {
+                try {
+                    audioTrack?.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    audioTrack?.release()
+                } catch (_: Throwable) {
+                }
+                trackPermits.release()
+            }
         }
     }
 }

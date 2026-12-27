@@ -175,6 +175,34 @@ abstract class AppDatabase : RoomDatabase() {
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
+                        com.example.utils.DiagnosticsLogger.info("RoomDB", "Created game_database v${db.version}")
+                    }
+
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        super.onOpen(db)
+                        if (com.example.utils.DiagnosticsLogger.isEnabled) {
+                            try {
+                                val userVersion = db.query("PRAGMA user_version").use { c ->
+                                    if (c.moveToFirst()) c.getInt(0) else -1
+                                }
+                                val tablesCount = db.query(
+                                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%' AND name != 'room_master_table'"
+                                ).use { c ->
+                                    if (c.moveToFirst()) c.getInt(0) else -1
+                                }
+                                com.example.utils.DiagnosticsLogger.info(
+                                    "RoomDB",
+                                    "Opened game_database (pragma=$userVersion, expected=17, tables=$tablesCount)"
+                                )
+                            } catch (e: Exception) {
+                                com.example.utils.DiagnosticsLogger.warn("RoomDB", "Schema probe skipped: ${e.javaClass.simpleName}")
+                            }
+                        }
+                    }
+
+                    override fun onDestructiveMigration(db: SupportSQLiteDatabase) {
+                        super.onDestructiveMigration(db)
+                        com.example.utils.DiagnosticsLogger.warn("RoomDB", "Destructive migration triggered on game_database!")
                     }
                 })
                 .fallbackToDestructiveMigration(dropAllTables = true)

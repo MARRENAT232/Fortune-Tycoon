@@ -3,6 +3,8 @@ package com.example.utils
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
 import androidx.compose.runtime.Composable
@@ -19,7 +21,8 @@ import kotlin.math.min
 
 /**
  * Безопасное сохранение и загрузка пользовательского аватара из Photo Picker
- * без разрешений на хранилище: копирует, центрирует и сжимает изображение в filesDir,
+ * без разрешений на хранилище: копирует, поворачивает по EXIF, центрирует и сжимает
+ * изображение в filesDir (сначала пишет новый файл, и только после успеха удаляет старый),
  * а также кодирует/декодирует JPEG в Base64 для облачного сохранения.
  */
 object AvatarStorage {
@@ -43,13 +46,16 @@ object AvatarStorage {
                 sampleSize *= 2
             }
 
+            val rotationDegrees = readExifRotation(context, uri)
             val decodeOpts = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val decoded = resolver.openInputStream(uri)?.use { stream ->
+            val rawDecoded = resolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
             } ?: return@withContext null
+
+            val decoded = applyRotationIfNeeded(rawDecoded, rotationDegrees)
 
             val side = min(decoded.width, decoded.height)
             val offsetX = ((decoded.width - side) / 2).coerceAtLeast(0)
@@ -67,19 +73,67 @@ object AvatarStorage {
                 square
             }
 
-            val dir = File(context.filesDir, AVATAR_DIR)
-            if (!dir.exists()) dir.mkdirs()
-            dir.listFiles()?.forEach { old -> old.delete() }
-
-            val outFile = File(dir, "avatar_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(outFile).use { fos ->
-                finalBitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos)
-            }
+            val outPath = writeAvatarSafely(context, finalBitmap, prefix = "avatar")
             finalBitmap.recycle()
-            outFile.absolutePath
-        } catch (_: Exception) {
+            outPath
+        } catch (oom: OutOfMemoryError) {
+            DiagnosticsLogger.error("AvatarStorage", "OOM saving avatar from URI", oom)
+            null
+        } catch (e: Exception) {
+            DiagnosticsLogger.warn("AvatarStorage", "Failed saving avatar from URI: ${e.javaClass.simpleName}")
             null
         }
+    }
+
+    private fun readExifRotation(context: Context, uri: Uri): Float {
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val exif = ExifInterface(stream)
+                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        } catch (_: Exception) {
+            0f
+        }
+    }
+
+    private fun applyRotationIfNeeded(bitmap: Bitmap, degrees: Float): Bitmap {
+        if (degrees == 0f) return bitmap
+        return try {
+            val matrix = Matrix().apply { postRotate(degrees) }
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (rotated !== bitmap) {
+                bitmap.recycle()
+            }
+            rotated
+        } catch (_: Throwable) {
+            bitmap
+        }
+    }
+
+    private fun writeAvatarSafely(context: Context, bitmap: Bitmap, prefix: String): String? {
+        val dir = File(context.filesDir, AVATAR_DIR)
+        if (!dir.exists() && !dir.mkdirs()) return null
+        val outFile = File(dir, "${prefix}_${System.currentTimeMillis()}.jpg")
+        val ok = FileOutputStream(outFile).use { fos ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+        }
+        if (!ok || !outFile.exists() || outFile.length() == 0L) {
+            outFile.delete()
+            return null
+        }
+        // Only remove previous avatar files AFTER the new file is safely written and verified
+        dir.listFiles()?.forEach { old ->
+            if (old.absolutePath != outFile.absolutePath && old.name.endsWith(".jpg")) {
+                bitmapCache.remove(old.absolutePath)
+                old.delete()
+            }
+        }
+        return outFile.absolutePath
     }
 
     suspend fun encodeAvatarToBase64(
@@ -108,7 +162,11 @@ object AvatarStorage {
             }
             scaled.recycle()
             encoded.takeIf { it.isNotBlank() && it.length <= CLOUD_MAX_BASE64_CHARS }
-        } catch (_: Exception) {
+        } catch (oom: OutOfMemoryError) {
+            DiagnosticsLogger.error("AvatarStorage", "OOM encoding avatar", oom)
+            null
+        } catch (e: Exception) {
+            DiagnosticsLogger.warn("AvatarStorage", "Failed encoding avatar: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -120,21 +178,18 @@ object AvatarStorage {
     }
 
     suspend fun saveAvatarFromBase64(context: Context, base64: String?): String? = withContext(Dispatchers.IO) {
-        if (base64.isNullOrBlank()) return@withContext null
+        if (base64.isNullOrBlank() || base64.length > CLOUD_MAX_BASE64_CHARS * 2) return@withContext null
         try {
             val bytes = Base64.decode(base64, Base64.DEFAULT)
             val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
-            val dir = File(context.filesDir, AVATAR_DIR)
-            if (!dir.exists()) dir.mkdirs()
-            dir.listFiles()?.forEach { old -> old.delete() }
-
-            val outFile = File(dir, "avatar_cloud_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(outFile).use { fos ->
-                decoded.compress(Bitmap.CompressFormat.JPEG, 90, fos)
-            }
+            val outPath = writeAvatarSafely(context, decoded, prefix = "avatar_cloud")
             decoded.recycle()
-            outFile.absolutePath
-        } catch (_: Exception) {
+            outPath
+        } catch (oom: OutOfMemoryError) {
+            DiagnosticsLogger.error("AvatarStorage", "OOM decoding cloud avatar", oom)
+            null
+        } catch (e: Exception) {
+            DiagnosticsLogger.warn("AvatarStorage", "Failed decoding cloud avatar: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -157,7 +212,7 @@ object AvatarStorage {
                 } else {
                     null
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 null
             }
         }

@@ -161,7 +161,10 @@ class CloudSaveRepository(
             val safePrestige = prestigeLevel.coerceIn(0, 1_000).toLong()
             val safeTimestamp = updatedTimestampMs.coerceAtLeast(0L)
 
-            ensureUserAccount(cleanNickname, email)
+            val accountRes = ensureUserAccount(cleanNickname, email)
+            if (accountRes.isFailure) {
+                return Result.failure(accountRes.exceptionOrNull() ?: IllegalStateException("Не удалось проверить аккаунт в облаке."))
+            }
 
             val docRef = db.collection("users").document(uid)
                 .collection("cloud_saves").document(PRIMARY_SAVE_ID)

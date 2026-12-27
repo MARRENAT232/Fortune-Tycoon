@@ -188,7 +188,7 @@ interface GameDao {
     @Query("UPDATE owned_businesses SET lastCollectedAt = :timestamp")
     suspend fun collectAllBusinesses(timestamp: Long)
 
-    @Query("UPDATE user_state SET balance = balance - :amount WHERE id = 0 AND balance >= :amount")
+    @Query("UPDATE user_state SET balance = balance - :amount WHERE id = 0 AND :amount >= 0 AND balance >= :amount")
     suspend fun deductBalanceIfSufficient(amount: Long): Int
 
     @Query("UPDATE user_state SET balance = balance + :amount WHERE id = 0")
@@ -316,33 +316,39 @@ interface GameDao {
 
     @Transaction
     suspend fun exchangeToCrypto(gameCurrencyAmount: Long): Boolean {
+        if (gameCurrencyAmount <= 0L) return false
         val state = getUserState() ?: return false
         if (state.balance < gameCurrencyAmount) return false
         val rateState = getCryptoRateState() ?: return false
         val rate = rateState.currentRate
+        if (rate <= 0L || gameCurrencyAmount > Long.MAX_VALUE / rate) return false
         val rawCryptoReceived = gameCurrencyAmount * rate
-        val fee = rawCryptoReceived * 200 / 10000 // 2% fee
-        val cryptoReceived = rawCryptoReceived - fee
+        val fee = (rawCryptoReceived / 10000L) * 200L // 2% fee without overflow
+        val cryptoReceived = (rawCryptoReceived - fee).coerceAtLeast(0L)
+        if (cryptoReceived <= 0L) return false
+        val nextCrypto = if (state.cryptoBalance > Long.MAX_VALUE - cryptoReceived) Long.MAX_VALUE else state.cryptoBalance + cryptoReceived
         insertUserState(state.copy(
             balance = state.balance - gameCurrencyAmount,
-            cryptoBalance = state.cryptoBalance + cryptoReceived
+            cryptoBalance = nextCrypto
         ))
         return true
     }
 
     @Transaction
     suspend fun exchangeToGame(cryptoAmount: Long): Boolean {
+        if (cryptoAmount <= 0L) return false
         val state = getUserState() ?: return false
         if (state.cryptoBalance < cryptoAmount) return false
         val rateState = getCryptoRateState() ?: return false
         val rate = rateState.currentRate
-        if (rate <= 0) return false
+        if (rate <= 0L) return false
         val rawGameReceived = cryptoAmount / rate
-        val fee = rawGameReceived * 200 / 10000 // 2% fee
+        val fee = (rawGameReceived / 10000L) * 200L // 2% fee without overflow
         val gameReceived = rawGameReceived - fee
-        if (gameReceived <= 0) return false
+        if (gameReceived <= 0L) return false
+        val nextBalance = if (state.balance > Long.MAX_VALUE - gameReceived) Long.MAX_VALUE else state.balance + gameReceived
         insertUserState(state.copy(
-            balance = state.balance + gameReceived,
+            balance = nextBalance,
             cryptoBalance = state.cryptoBalance - cryptoAmount
         ))
         return true
@@ -350,6 +356,7 @@ interface GameDao {
 
     @Transaction
     suspend fun buyNft(templateKey: String, priceCrypto: Long, nowMs: Long, seed: Long): Boolean {
+        if (priceCrypto <= 0L) return false
         val state = getUserState() ?: return false
         if (state.cryptoBalance < priceCrypto) return false
         insertUserState(state.copy(cryptoBalance = state.cryptoBalance - priceCrypto))
@@ -525,6 +532,12 @@ interface GameDao {
 
     @Query("UPDATE owned_phone_numbers SET isEquipped = 1 WHERE id = :id")
     suspend fun equipPhoneNumberById(id: Long)
+
+    @Transaction
+    suspend fun equipPhoneNumberTransaction(id: Long) {
+        unequipAllPhoneNumbers()
+        equipPhoneNumberById(id)
+    }
 }
 
 @Entity(tableName = "owned_businesses")

@@ -150,6 +150,8 @@ class GameViewModel @JvmOverloads constructor(
     private var allowCloudAutoOverwrite = false
     @Volatile
     private var isApplyingCloudSnapshot = false
+    @Volatile
+    private var isSigningOut = false
 
     // Cooldown timers: Map of JobKey -> Milliseconds when cooldown finishes
     val jobCooldowns = mutableStateMapOf<String, Long>()
@@ -344,14 +346,6 @@ class GameViewModel @JvmOverloads constructor(
             initialValue = emptyList()
         )
 
-        // VIP Incoming Call Background Loop
-        viewModelScope.launch {
-            delay(15000)
-            while (true) {
-                delay(60000)
-            }
-        }
-
         // Initialize or update crypto rate with offline-догон
         viewModelScope.launch {
             try {
@@ -483,7 +477,7 @@ class GameViewModel @JvmOverloads constructor(
                                 (cloudDoc.updatedTimestampMs > lastCloudSyncMs && cloudDoc.updatedTimestampMs >= localDirtyMs)
                             )
                         if (shouldRestoreCloud && cloudDoc != null) {
-                            val applied = applyCloudSnapshotToLocal(cloudDoc)
+                            val applied = cloudSyncMutex.withLock { applyCloudSnapshotToLocal(cloudDoc) }
                             if (applied != null) {
                                 restoredFromCloud = true
                                 val ts = cloudDoc.updatedTimestampMs.takeIf { it > 0L } ?: System.currentTimeMillis()
@@ -496,6 +490,9 @@ class GameViewModel @JvmOverloads constructor(
                                     timestampMs = ts,
                                     message = "Прогресс и фото восстановлены из облака"
                                 )
+                                DiagnosticsLogger.info("CloudSync", "Restored cloud save on startup (lvl=${applied.level}, cars=${applied.carsCount})")
+                            } else {
+                                DiagnosticsLogger.warn("CloudSync", "Startup cloud snapshot failed decode; keeping local state safe")
                             }
                         } else if (cloudDoc != null && lastCloudSyncMs == 0L) {
                             sharedPrefs.edit()
@@ -2755,7 +2752,7 @@ class GameViewModel @JvmOverloads constructor(
     }
 
     fun flushCloudSaveOnBackground() {
-        if (!isCloudInitialized || currentUserId.isNullOrBlank() || cloudSaveRepository == null) return
+        if (isSigningOut || isApplyingCloudSnapshot || !isCloudInitialized || currentUserId.isNullOrBlank() || cloudSaveRepository == null) return
         cloudFlushScope.launch {
             withTimeoutOrNull(4000L) {
                 uploadCloudSaveInternal(isAutomatic = true)
@@ -2837,9 +2834,11 @@ class GameViewModel @JvmOverloads constructor(
     }
 
     suspend fun prepareForSignOut() {
+        isSigningOut = true
         cloudAutoSyncJob?.cancel()
         cloudAutoSyncJob = null
         if (isCloudInitialized && !currentUserId.isNullOrBlank() && cloudSaveRepository != null) {
+            DiagnosticsLogger.info("CloudSync", "Flushing cloud save before sign-out")
             withTimeoutOrNull(4500L) {
                 uploadCloudSaveInternal(isAutomatic = true)
             }
@@ -2903,25 +2902,35 @@ class GameViewModel @JvmOverloads constructor(
 
         viewModelScope.launch {
             try {
-                repository.restoreFullBackup(
-                    userState = decoded.userState,
-                    cars = decoded.cars,
-                    businesses = decoded.businesses,
-                    phoneNumbers = decoded.phoneNumbers,
-                    nfts = decoded.nfts,
-                    cryptoRateState = decoded.cryptoRateState,
-                    upgradeLogs = decoded.upgradeLogs
-                )
-                if (decoded.version >= 2) {
-                    restoreActivatedPromoCodes(decoded.activatedPromos)
+                cloudSyncMutex.withLock {
+                    isApplyingCloudSnapshot = true
+                    try {
+                        repository.restoreFullBackup(
+                            userState = decoded.userState,
+                            cars = decoded.cars,
+                            businesses = decoded.businesses,
+                            phoneNumbers = decoded.phoneNumbers,
+                            nfts = decoded.nfts,
+                            cryptoRateState = decoded.cryptoRateState,
+                            upgradeLogs = decoded.upgradeLogs
+                        )
+                        if (decoded.version >= 2) {
+                            restoreActivatedPromoCodes(decoded.activatedPromos)
+                        }
+                        decoded.cryptoRateState?.let { cryptoRateState.value = it }
+                        jobCooldowns.clear()
+                        selectedSourceCar.value = null
+                        selectedTargetCar.value = null
+                    } finally {
+                        isApplyingCloudSnapshot = false
+                    }
                 }
-                decoded.cryptoRateState?.let { cryptoRateState.value = it }
-                jobCooldowns.clear()
-                selectedSourceCar.value = null
-                selectedTargetCar.value = null
+                DiagnosticsLogger.info("Backup", "Imported backup v${decoded.version} (lvl=${decoded.summary.level}, cars=${decoded.summary.carsCount})")
                 onSuccess(decoded.summary)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                DiagnosticsLogger.error("Backup", "Manual backup import failed", e)
                 onError("Ошибка при восстановлении базы данных: ${e.localizedMessage ?: "неизвестная ошибка"}")
             }
         }
@@ -2952,22 +2961,36 @@ class GameViewModel @JvmOverloads constructor(
         ) ?: return false
 
         viewModelScope.launch {
-            repository.restoreFullBackup(
-                userState = decoded.userState,
-                cars = decoded.cars,
-                businesses = decoded.businesses,
-                phoneNumbers = decoded.phoneNumbers,
-                nfts = decoded.nfts,
-                cryptoRateState = decoded.cryptoRateState,
-                upgradeLogs = decoded.upgradeLogs
-            )
-            if (decoded.version >= 2) {
-                restoreActivatedPromoCodes(decoded.activatedPromos)
+            try {
+                cloudSyncMutex.withLock {
+                    isApplyingCloudSnapshot = true
+                    try {
+                        repository.restoreFullBackup(
+                            userState = decoded.userState,
+                            cars = decoded.cars,
+                            businesses = decoded.businesses,
+                            phoneNumbers = decoded.phoneNumbers,
+                            nfts = decoded.nfts,
+                            cryptoRateState = decoded.cryptoRateState,
+                            upgradeLogs = decoded.upgradeLogs
+                        )
+                        if (decoded.version >= 2) {
+                            restoreActivatedPromoCodes(decoded.activatedPromos)
+                        }
+                        decoded.cryptoRateState?.let { cryptoRateState.value = it }
+                        jobCooldowns.clear()
+                        selectedSourceCar.value = null
+                        selectedTargetCar.value = null
+                    } finally {
+                        isApplyingCloudSnapshot = false
+                    }
+                }
+                DiagnosticsLogger.info("Backup", "Imported JSON backup v${decoded.version}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DiagnosticsLogger.error("Backup", "JSON backup import failed", e)
             }
-            decoded.cryptoRateState?.let { cryptoRateState.value = it }
-            jobCooldowns.clear()
-            selectedSourceCar.value = null
-            selectedTargetCar.value = null
         }
         return true
     }

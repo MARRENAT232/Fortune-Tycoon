@@ -831,23 +831,27 @@ fun MainScreenContainer(
                     var lastTickTabIndex by remember { mutableIntStateOf(selectedIndex) }
                     var pillVisualVelocity by remember { mutableFloatStateOf(0f) }
 
-                    // Track pill velocity softly without frame-1 spikes so stretch/glare feel fluid
-                    LaunchedEffect(Unit) {
+                    // Track pill velocity softly ONLY while dragging or animating so idle frames cost zero CPU
+                    LaunchedEffect(isDraggingTab, pillIndexAnim.isRunning) {
+                        if (!isDraggingTab && !pillIndexAnim.isRunning) {
+                            pillVisualVelocity = 0f
+                            return@LaunchedEffect
+                        }
                         var lastPos = pillIndexAnim.value
                         var lastTimeNanos = 0L
-                        while (true) {
+                        while (isDraggingTab || pillIndexAnim.isRunning) {
                             withFrameNanos { frameTime ->
                                 val curPos = pillIndexAnim.value
                                 if (lastTimeNanos != 0L) {
                                     val dt = ((frameTime - lastTimeNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
                                     val instantVel = ((curPos - lastPos) / dt).coerceIn(-14f, 14f)
-                                    // Low-pass filter for buttery, organic squash & stretch
                                     pillVisualVelocity += (instantVel - pillVisualVelocity) * 0.22f
                                 }
                                 lastPos = curPos
                                 lastTimeNanos = frameTime
                             }
                         }
+                        pillVisualVelocity = 0f
                     }
 
                     // Smooth spring glide whenever the selected tab changes (tap or content swipe)

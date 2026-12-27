@@ -3,7 +3,6 @@ package com.example.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -127,12 +126,12 @@ fun onGoogleSignInClicked(
                 onAuthError("Получен неподдерживаемый тип учётных данных.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            com.example.utils.DiagnosticsLogger.warn("Auth", "Google Sign-In cancelled")
             onAuthCancelled()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed", e)
+            com.example.utils.DiagnosticsLogger.error("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Не удалось выполнить вход через Google.")
         }
     }
@@ -149,14 +148,15 @@ fun signOutGoogleAccount(
             try {
                 beforeSignOut()
             } catch (e: Exception) {
-                Log.w("Auth", "Pre-signOut cleanup warning: ${e.message}")
+                com.example.utils.DiagnosticsLogger.warn("Auth", "Pre-signOut cleanup warning: ${e.javaClass.simpleName}")
             }
             try {
                 credentialManager.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
-                Log.w("Auth", "Failed to clear credential state: ${e.message}")
+                com.example.utils.DiagnosticsLogger.warn("Auth", "Failed to clear credential state: ${e.javaClass.simpleName}")
             } finally {
                 Firebase.auth.signOut()
+                com.example.utils.DiagnosticsLogger.info("Auth", "Signed out Google account")
                 onSignOutComplete()
             }
         }
