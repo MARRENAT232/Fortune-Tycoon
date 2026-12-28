@@ -295,11 +295,11 @@ fun MainScreenContainer(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 0.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 0.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // 1. Level & Nickname Apple Glass Capsule (2-row compact layout prevents badge/prestige/nickname clipping)
+                            // 1. Level & Nickname Apple Glass Capsule (full space next to Phone & Bank so nickname + ADMIN never clip)
                             val reqXp = viewModel.requiredXpForLevel(userState.level)
                             val xpProgress = (userState.xp.toFloat() / reqXp.toFloat()).coerceIn(0f, 1f)
                             val animatedXpProgress by animateFloatAsState(
@@ -310,24 +310,24 @@ fun MainScreenContainer(
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 44.dp)
-                                    .liquidPress(onClick = { currentScreen = Screen.Profile }, shape = RoundedCornerShape(22.dp))
-                                    .clip(RoundedCornerShape(22.dp))
+                                    .heightIn(min = 46.dp)
+                                    .liquidPress(onClick = { currentScreen = Screen.Profile }, shape = RoundedCornerShape(23.dp))
+                                    .clip(RoundedCornerShape(23.dp))
                                     .background(Color(0x1F22283C))
                                     .border(
                                         BorderStroke(1.dp, AppleLiquidGlassBorder),
-                                        RoundedCornerShape(22.dp)
+                                        RoundedCornerShape(23.dp)
                                     )
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .padding(start = 7.dp, end = 10.dp, top = 5.dp, bottom = 5.dp)
                             ) {
                                 ProfileStageAvatar(
                                     avatarPath = userState.avatarUri,
                                     frameKey = userState.activeFrame,
                                     auraKey = userState.activeAvatarAura,
-                                    size = 26.dp,
+                                    size = 30.dp,
                                     showBadgeIcon = false,
                                     animate = true
                                 )
@@ -338,7 +338,7 @@ fun MainScreenContainer(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         if (userState.isAdminUnlocked && userState.showAdminBadge && userState.adminBadgeBeforeNick) {
@@ -353,7 +353,7 @@ fun MainScreenContainer(
                                         AnimatedNicknameText(
                                             nickname = userState.effectiveNickname,
                                             effectKey = userState.activeNickEffect,
-                                            fontSize = if (userState.isAdminUnlocked && userState.showAdminBadge) 10.sp else 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             animate = true,
@@ -370,7 +370,7 @@ fun MainScreenContainer(
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Spacer(modifier = Modifier.height(3.dp))
 
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -482,197 +482,217 @@ fun MainScreenContainer(
                                 }
                             }
 
-                            // 2. Action Buttons & Currency Chips (Compact unified height 32dp)
+                            // 2. Quick Action Circles (Phone & Bank) on Row 1
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(0.dp)
                             ) {
-                            // Phone Quick Action (Circle 32x32dp)
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .liquidPress(onClick = { showPhoneDialog = true }, shape = CircleShape)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.verticalGradient(listOf(Color(0x28262E46), Color(0x12141824)))
-                                    )
-                                    .border(
-                                        BorderStroke(1.dp, AppleLiquidGlassBorder),
-                                        CircleShape
-                                    )
-                                    .drawBehind {
-                                        drawLine(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(Color.Transparent, Color.White.copy(alpha = 0.36f), Color.Transparent)
-                                            ),
-                                            start = Offset(size.width * 0.22f, 1.2f),
-                                            end = Offset(size.width * 0.78f, 1.2f),
-                                            strokeWidth = 1f
-                                        )
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Phone,
-                                    contentDescription = "Телефон",
-                                    tint = AppleAccentBlueLight,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-
-                            // Bank Quick Action (Circle 32x32dp)
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .liquidPress(onClick = { showBankDialog = true }, shape = CircleShape)
-                                    .clip(CircleShape)
-                                    .background(Brush.verticalGradient(listOf(Color(0x28262E46), Color(0x12141824))))
-                                    .border(BorderStroke(1.dp, AppleLiquidGlassBorder), CircleShape)
-                                    .drawBehind {
-                                        drawLine(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(Color.Transparent, Color.White.copy(alpha = 0.36f), Color.Transparent)
-                                            ),
-                                            start = Offset(size.width * 0.22f, 1.2f),
-                                            end = Offset(size.width * 0.78f, 1.2f),
-                                            strokeWidth = 1f
-                                        )
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AccountBalance,
-                                    contentDescription = "Банк",
-                                    tint = Text100,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-
-                            // Cash Balance Chip (Green #30D158, Height 32dp)
-                            val formattedCash = formatHeaderCash(animatedBalance.toLong())
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                modifier = Modifier
-                                    .height(32.dp)
-                                    .liquidPress(onClick = { showBankDialog = true }, shape = RoundedCornerShape(16.dp))
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Brush.verticalGradient(listOf(Color(0x28262E46), Color(0x12141824))))
-                                    .border(
-                                        BorderStroke(1.dp, AppleLiquidGlassBorder),
-                                        RoundedCornerShape(16.dp)
-                                    )
-                                    .drawBehind {
-                                        drawLine(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(Color.Transparent, Color.White.copy(alpha = 0.34f), Color.Transparent)
-                                            ),
-                                            start = Offset(size.width * 0.14f, 1.2f),
-                                            end = Offset(size.width * 0.86f, 1.2f),
-                                            strokeWidth = 1f
+                                // Phone Quick Action (38dp visual inside 48dp touch target)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .liquidPress(onClick = { showPhoneDialog = true }, shape = CircleShape)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.verticalGradient(listOf(Color(0x28262E46), Color(0x12141824)))
+                                            )
+                                            .border(
+                                                BorderStroke(1.dp, AppleLiquidGlassBorder),
+                                                CircleShape
+                                            )
+                                            .drawBehind {
+                                                drawLine(
+                                                    brush = Brush.horizontalGradient(
+                                                        listOf(Color.Transparent, Color.White.copy(alpha = 0.36f), Color.Transparent)
+                                                    ),
+                                                    start = Offset(size.width * 0.22f, 1.2f),
+                                                    end = Offset(size.width * 0.78f, 1.2f),
+                                                    strokeWidth = 1f
+                                                )
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Phone,
+                                            contentDescription = "Телефон",
+                                            tint = AppleAccentBlueLight,
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
-                                    .padding(horizontal = 6.5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.MonetizationOn,
-                                    contentDescription = "Баланс",
-                                    tint = MoneyGreen,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = formattedCash,
-                                    color = MoneyGreen,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                                }
 
-                            // Crypto RPC Chip (Teal #64D2FF, Height 32dp)
-                            val formattedRpc = formatHeaderRpc(animatedRpc.toLong())
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-                                modifier = Modifier
-                                    .height(32.dp)
-                                    .liquidPress(onClick = { currentScreen = Screen.Crypto }, shape = RoundedCornerShape(16.dp))
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Brush.verticalGradient(listOf(Color(0x28262E46), Color(0x12141824))))
-                                    .border(
-                                        BorderStroke(1.dp, AppleLiquidGlassBorder),
-                                        RoundedCornerShape(16.dp)
-                                    )
-                                    .drawBehind {
-                                        drawLine(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(Color.Transparent, Color.White.copy(alpha = 0.34f), Color.Transparent)
-                                            ),
-                                            start = Offset(size.width * 0.14f, 1.2f),
-                                            end = Offset(size.width * 0.86f, 1.2f),
-                                            strokeWidth = 1f
+                                // Bank Quick Action (38dp visual inside 48dp touch target)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .liquidPress(onClick = { showBankDialog = true }, shape = CircleShape)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.verticalGradient(listOf(Color(0x28262E46), Color(0x12141824))))
+                                            .border(BorderStroke(1.dp, AppleLiquidGlassBorder), CircleShape)
+                                            .drawBehind {
+                                                drawLine(
+                                                    brush = Brush.horizontalGradient(
+                                                        listOf(Color.Transparent, Color.White.copy(alpha = 0.36f), Color.Transparent)
+                                                    ),
+                                                    start = Offset(size.width * 0.22f, 1.2f),
+                                                    end = Offset(size.width * 0.78f, 1.2f),
+                                                    strokeWidth = 1f
+                                                )
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AccountBalance,
+                                            contentDescription = "Банк",
+                                            tint = Text100,
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
-                                    .padding(horizontal = 6.5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Diamond,
-                                    contentDescription = "Кристаллы",
-                                    tint = CrystalTeal,
-                                    modifier = Modifier.size(12.5.dp)
-                                )
-                                Text(
-                                    text = formattedRpc,
-                                    color = CrystalTeal,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                }
                             }
                         }
-                    }
 
-                    // 3. iOS Energy Widget (Thin Capsule, transform scaleX, Yellow #FFD60A to #FFB340)
-                    val maxEnergy = 100 + userState.level * 5
-                    val energyPct = (userState.energy.toFloat() / maxEnergy.toFloat()).coerceIn(0f, 1f)
-                    val animatedEnergyPct by animateFloatAsState(
-                        targetValue = energyPct,
-                        animationSpec = spring(
-                            stiffness = Spring.StiffnessLow,
-                            dampingRatio = Spring.DampingRatioLowBouncy
-                        ),
-                        label = "energy_anim"
-                    )
+                        // 3. Row 2: Currency Chips (Cash & RPC) + Compact iOS Energy Widget
+                        val maxEnergy = 100 + userState.level * 5
+                        val energyPct = (userState.energy.toFloat() / maxEnergy.toFloat()).coerceIn(0f, 1f)
+                        val animatedEnergyPct by animateFloatAsState(
+                            targetValue = energyPct,
+                            animationSpec = spring(
+                                stiffness = Spring.StiffnessLow,
+                                dampingRatio = Spring.DampingRatioLowBouncy
+                            ),
+                            label = "energy_anim"
+                        )
+                        val formattedCash = formatHeaderCash(animatedBalance.toLong())
+                        val formattedRpc = formatHeaderRpc(animatedRpc.toLong())
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .clickable { showEnergyShopDialog = true }
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Bolt,
-                                contentDescription = "Энергия",
-                                tint = GoldAccent.copy(alpha = 0.85f),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "ЭНЕРГИЯ",
-                                color = Color.White.copy(alpha = 0.65f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.5.sp
-                            )
-                        }
+                            // Cash Balance Chip (Green #30D158, 30dp visual inside 48dp touch target)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .liquidPress(onClick = { showBankDialog = true }, shape = RoundedCornerShape(15.dp))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier
+                                        .height(30.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(Brush.verticalGradient(listOf(Color(0x28262E46), Color(0x12141824))))
+                                        .border(
+                                            BorderStroke(1.dp, AppleLiquidGlassBorder),
+                                            RoundedCornerShape(15.dp)
+                                        )
+                                        .drawBehind {
+                                            drawLine(
+                                                brush = Brush.horizontalGradient(
+                                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.34f), Color.Transparent)
+                                                ),
+                                                start = Offset(size.width * 0.14f, 1.2f),
+                                                end = Offset(size.width * 0.86f, 1.2f),
+                                                strokeWidth = 1f
+                                            )
+                                        }
+                                        .padding(horizontal = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MonetizationOn,
+                                        contentDescription = "Баланс",
+                                        tint = MoneyGreen,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = formattedCash,
+                                        color = MoneyGreen,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+
+                            // Crypto RPC Chip (Teal #64D2FF, 30dp visual inside 48dp touch target)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .liquidPress(onClick = { currentScreen = Screen.Crypto }, shape = RoundedCornerShape(15.dp))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier
+                                        .height(30.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(Brush.verticalGradient(listOf(Color(0x28262E46), Color(0x12141824))))
+                                        .border(
+                                            BorderStroke(1.dp, AppleLiquidGlassBorder),
+                                            RoundedCornerShape(15.dp)
+                                        )
+                                        .drawBehind {
+                                            drawLine(
+                                                brush = Brush.horizontalGradient(
+                                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.34f), Color.Transparent)
+                                                ),
+                                                start = Offset(size.width * 0.14f, 1.2f),
+                                                end = Offset(size.width * 0.86f, 1.2f),
+                                                strokeWidth = 1f
+                                            )
+                                        }
+                                        .padding(horizontal = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Diamond,
+                                        contentDescription = "Кристаллы",
+                                        tint = CrystalTeal,
+                                        modifier = Modifier.size(12.5.dp)
+                                    )
+                                    Text(
+                                        text = formattedRpc,
+                                        color = CrystalTeal,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+
+                            // Energy Bar + Counter + Quick Shop Button
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { showEnergyShopDialog = true }
+                                    .padding(start = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Bolt,
+                                    contentDescription = "Энергия",
+                                    tint = GoldAccent.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(14.dp)
+                                )
 
                         // Thin capsule progress bar animated via scaleX (transform-origin: left)
                         val isEnergyLow = userState.energy < 15
@@ -793,9 +813,10 @@ fun MainScreenContainer(
                                 maxLines = 1,
                                 softWrap = false
                             )
+                                }
+                            }
                         }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                     }
                 }
             }.map { it.measure(looseConstraints) }
@@ -820,16 +841,16 @@ fun MainScreenContainer(
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Apple Floating Liquid Glass Dock (smooth continuous Animatable for tap & drag)
+                    // Apple Floating Liquid Glass Dock (single-owner continuous Animatable for buttery tap & drag)
                     val screens = remember { listOf(Screen.Profile, Screen.Jobs, Screen.Shop, Screen.Casino, Screen.Crypto) }
                     val selectedIndex = screens.indexOf(currentScreen).coerceAtLeast(0)
                     val haptic = LocalHapticFeedback.current
                     val dockDensity = LocalDensity.current
-                    val dockScope = rememberCoroutineScope()
                     val pillIndexAnim = remember { Animatable(selectedIndex.toFloat()) }
                     var dragTargetIndex by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
                     var lastTickTabIndex by remember { mutableIntStateOf(selectedIndex) }
                     var pillVisualVelocity by remember { mutableFloatStateOf(0f) }
+                    var releaseVelocity by remember { mutableFloatStateOf(0f) }
 
                     // Track pill velocity softly ONLY while dragging or animating so idle frames cost zero CPU
                     LaunchedEffect(isDraggingTab, pillIndexAnim.isRunning) {
@@ -845,7 +866,7 @@ fun MainScreenContainer(
                                 if (lastTimeNanos != 0L) {
                                     val dt = ((frameTime - lastTimeNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
                                     val instantVel = ((curPos - lastPos) / dt).coerceIn(-14f, 14f)
-                                    pillVisualVelocity += (instantVel - pillVisualVelocity) * 0.22f
+                                    pillVisualVelocity += (instantVel - pillVisualVelocity) * 0.25f
                                 }
                                 lastPos = curPos
                                 lastTimeNanos = frameTime
@@ -854,58 +875,54 @@ fun MainScreenContainer(
                         pillVisualVelocity = 0f
                     }
 
-                    // Smooth spring glide whenever the selected tab changes (tap or content swipe)
+                    // Smooth frame-rate-independent finger tracking while dragging (zero queued/cancelled springs!)
+                    LaunchedEffect(isDraggingTab) {
+                        if (isDraggingTab) {
+                            var lastTimeNanos = 0L
+                            while (isDraggingTab) {
+                                val nextPos = withFrameNanos { frameTime ->
+                                    val dt = if (lastTimeNanos == 0L) 0.016f
+                                    else ((frameTime - lastTimeNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                                    lastTimeNanos = frameTime
+                                    val cur = pillIndexAnim.value
+                                    val target = dragTargetIndex
+                                    val blend = (1f - kotlin.math.exp(-22f * dt)).coerceIn(0f, 1f)
+                                    cur + (target - cur) * blend
+                                }
+                                pillIndexAnim.snapTo(nextPos)
+                            }
+                        }
+                    }
+
+                    // Single-owner spring settle on tap, content swipe, OR drag release (preserves release velocity!)
                     LaunchedEffect(selectedIndex, isDraggingTab) {
                         if (!isDraggingTab) {
                             dragTargetIndex = selectedIndex.toFloat()
                             lastTickTabIndex = selectedIndex
+                            val v0 = releaseVelocity.coerceIn(-10f, 10f)
+                            releaseVelocity = 0f
                             pillIndexAnim.animateTo(
                                 targetValue = selectedIndex.toFloat(),
+                                initialVelocity = v0,
                                 animationSpec = spring(
-                                    dampingRatio = 0.80f,
-                                    stiffness = 240f
+                                    dampingRatio = 0.86f,
+                                    stiffness = 210f
                                 )
                             )
-                        }
-                    }
-
-                    // Smoothly chase finger while dragging without hard snapping
-                    LaunchedEffect(isDraggingTab) {
-                        if (isDraggingTab) {
-                            snapshotFlow { dragTargetIndex }.collect { target ->
-                                pillIndexAnim.animateTo(
-                                    targetValue = target,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.90f,
-                                        stiffness = 460f
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    // Gentle debounce for heavy screen switches while sliding across multiple tabs
-                    LaunchedEffect(isDraggingTab, lastTickTabIndex) {
-                        if (isDraggingTab) {
-                            delay(90L)
-                            val target = screens[lastTickTabIndex.coerceIn(0, screens.lastIndex)]
-                            if (currentScreen != target) {
-                                currentScreen = target
-                            }
                         }
                     }
 
                     val animatedIndex = pillIndexAnim.value
                     val loupeLift by animateFloatAsState(
                         targetValue = if (isDraggingTab) 1f else 0f,
-                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 260f),
+                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 240f),
                         label = "loupe_lift"
                     )
                     val smoothedSpeed = kotlin.math.abs(pillVisualVelocity)
-                    val stretchX = (1f + 0.055f * loupeLift) + (smoothedSpeed * 0.016f).coerceAtMost(0.11f)
-                    val stretchY = (1f + 0.045f * loupeLift) - (smoothedSpeed * 0.006f).coerceAtMost(0.035f)
-                    val glareShift = (pillVisualVelocity * 0.045f).coerceIn(-0.36f, 0.36f)
-                    val activeMotionGlow = (smoothedSpeed * 0.08f).coerceIn(0f, 0.22f) + (loupeLift * 0.14f)
+                    val stretchX = (1f + 0.055f * loupeLift) + (smoothedSpeed * 0.014f).coerceAtMost(0.10f)
+                    val stretchY = (1f + 0.042f * loupeLift) - (smoothedSpeed * 0.005f).coerceAtMost(0.032f)
+                    val glareShift = (pillVisualVelocity * 0.042f).coerceIn(-0.34f, 0.34f)
+                    val activeMotionGlow = (smoothedSpeed * 0.075f).coerceIn(0f, 0.22f) + (loupeLift * 0.14f)
 
                     Box(
                         modifier = Modifier
@@ -993,9 +1010,17 @@ fun MainScreenContainer(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .pointerInput(screens.size, tabWidthPx) {
+                                    var prevOffsetX = 0f
+                                    var prevTimeMs = 0L
+                                    var flingVelTabsPerSec = 0f
+
                                     detectHorizontalDragGestures(
                                         onDragStart = { startOffset ->
                                             isDraggingTab = true
+                                            releaseVelocity = 0f
+                                            prevOffsetX = startOffset.x
+                                            prevTimeMs = android.os.SystemClock.uptimeMillis()
+                                            flingVelTabsPerSec = 0f
                                             val startIdx = ((startOffset.x - tabWidthPx * 0.5f) / tabWidthPx)
                                                 .coerceIn(0f, (screens.size - 1).toFloat())
                                             dragTargetIndex = startIdx
@@ -1007,6 +1032,14 @@ fun MainScreenContainer(
                                         },
                                         onHorizontalDrag = { change, _ ->
                                             change.consume()
+                                            val nowMs = android.os.SystemClock.uptimeMillis()
+                                            val dtSec = ((nowMs - prevTimeMs) / 1000f).coerceIn(0.004f, 0.1f)
+                                            val dxTabs = (change.position.x - prevOffsetX) / tabWidthPx
+                                            val instantVel = (dxTabs / dtSec).coerceIn(-16f, 16f)
+                                            flingVelTabsPerSec += (instantVel - flingVelTabsPerSec) * 0.35f
+                                            prevOffsetX = change.position.x
+                                            prevTimeMs = nowMs
+
                                             val nextFloat = ((change.position.x - tabWidthPx * 0.5f) / tabWidthPx)
                                                 .coerceIn(0f, (screens.size - 1).toFloat())
                                             dragTargetIndex = nextFloat
@@ -1017,32 +1050,21 @@ fun MainScreenContainer(
                                             }
                                         },
                                         onDragEnd = {
-                                            val snapped = dragTargetIndex.roundToInt().coerceIn(0, screens.lastIndex)
+                                            val idleMs = android.os.SystemClock.uptimeMillis() - prevTimeMs
+                                            val effectiveVel = if (idleMs > 90L) 0f else flingVelTabsPerSec
+                                            // Gentle flick projection lets a quick swipe land naturally on the next tab
+                                            val projected = (dragTargetIndex + effectiveVel * 0.08f)
+                                                .coerceIn(0f, (screens.size - 1).toFloat())
+                                            val snapped = projected.roundToInt().coerceIn(0, screens.lastIndex)
+                                            releaseVelocity = effectiveVel
                                             currentScreen = screens[snapped]
                                             isDraggingTab = false
-                                            dockScope.launch {
-                                                pillIndexAnim.animateTo(
-                                                    targetValue = snapped.toFloat(),
-                                                    animationSpec = spring(
-                                                        dampingRatio = 0.78f,
-                                                        stiffness = 240f
-                                                    )
-                                                )
-                                            }
                                         },
                                         onDragCancel = {
                                             val snapped = dragTargetIndex.roundToInt().coerceIn(0, screens.lastIndex)
+                                            releaseVelocity = pillVisualVelocity
                                             currentScreen = screens[snapped]
                                             isDraggingTab = false
-                                            dockScope.launch {
-                                                pillIndexAnim.animateTo(
-                                                    targetValue = snapped.toFloat(),
-                                                    animationSpec = spring(
-                                                        dampingRatio = 0.78f,
-                                                        stiffness = 240f
-                                                    )
-                                                )
-                                            }
                                         }
                                     )
                                 }
@@ -2033,15 +2055,18 @@ fun RebirthTransitionScreen(
 
 private fun formatHeaderCash(amount: Long): String {
     return when {
-        amount >= 1_000_000_000L -> String.format(java.util.Locale.US, "%.1fB $", amount / 1_000_000_000.0)
-        amount >= 100_000_000L -> String.format(java.util.Locale.US, "%.0fM $", amount / 1_000_000.0)
-        amount >= 1_000_000L -> String.format(java.util.Locale.US, "%.1fM $", amount / 1_000_000.0)
-        else -> String.format(java.util.Locale.US, "%,d $", amount).replace(',', ' ')
+        amount >= 1_000_000_000_000L -> String.format(java.util.Locale.US, "%.1fT", amount / 1_000_000_000_000.0)
+        amount >= 1_000_000_000L -> String.format(java.util.Locale.US, "%.1fB", amount / 1_000_000_000.0)
+        amount >= 100_000_000L -> String.format(java.util.Locale.US, "%.0fM", amount / 1_000_000.0)
+        amount >= 1_000_000L -> String.format(java.util.Locale.US, "%.1fM", amount / 1_000_000.0)
+        else -> String.format(java.util.Locale.US, "%,d", amount).replace(',', ' ')
     }
 }
 
 private fun formatHeaderRpc(amountRpc: Long): String {
     return when {
+        amountRpc >= 1_000_000_000_000L -> String.format(java.util.Locale.US, "%.1fT", amountRpc / 1_000_000_000_000.0)
+        amountRpc >= 1_000_000_000L -> String.format(java.util.Locale.US, "%.1fB", amountRpc / 1_000_000_000.0)
         amountRpc >= 1_000_000L -> String.format(java.util.Locale.US, "%.1fM", amountRpc / 1_000_000.0)
         amountRpc >= 1_000L -> String.format(java.util.Locale.US, "%.1fK", amountRpc / 1_000.0)
         else -> "$amountRpc"

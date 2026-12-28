@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,10 +147,14 @@ fun EnergyShopDialog(
                 }
             }
 
+            val overchargePurchases by viewModel.overchargePurchaseCount.collectAsState()
             EnergyCatalog.items.forEach { item ->
-                val canAfford = userState.balance >= item.price
+                val actualPrice = viewModel.getEnergyBoostPrice(item, userState)
+                val overchargeStep = if (item.allowOvercharge) viewModel.getEnergyOverchargeStep(userState) else 0
+                val overchargeMult = if (item.allowOvercharge) viewModel.getEnergyOverchargeMultiplier(userState) else 1.0
+                val canAfford = userState.balance >= actualPrice
                 val isBlockedByFull = !item.allowOvercharge && userState.energy >= maxEnergy
-                val priceStr = String.format("%,d", item.price).replace(',', ' ')
+                val priceStr = String.format("%,d", actualPrice).replace(',', ' ')
                 val itemBorderColor by animateColorAsState(
                     targetValue = if (canAfford && !isBlockedByFull) GoldAccent.copy(alpha = 0.34f) else GlassNicheBorder,
                     animationSpec = Motion.smoothSpec(),
@@ -220,6 +225,21 @@ fun EnergyShopDialog(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (item.allowOvercharge) {
+                                val multLabel = String.format(java.util.Locale.US, "×%.2f", overchargeMult)
+                                Text(
+                                    text = if (overchargeStep > 0 || overchargePurchases > 0) {
+                                        "Наценка сверх макс. (ур. $overchargeStep • $multLabel) — растёт с каждой покупкой"
+                                    } else {
+                                        "Каждая покупка сверх максимума повышает цену"
+                                    },
+                                    color = if (overchargeStep > 0) AttentionOrange else GoldAccent.copy(alpha = 0.85f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    lineHeight = 12.sp
+                                )
+                            }
                         }
 
                         ApplePrimaryButton(

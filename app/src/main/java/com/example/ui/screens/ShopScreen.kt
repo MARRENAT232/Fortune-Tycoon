@@ -803,7 +803,41 @@ fun ShopScreen(
                     }
                 }
                 "WATCHES" -> {
-                    val ownedSet = userState.purchasedWatches.split(",").map { it.trim() }.toSet()
+                    val ownedSet = userState.purchasedWatches.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                    val ownedCount = sortedWatches.count { ownedSet.contains(it.key) }
+                    item {
+                        AppleGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            borderBrush = AppleLiquidGlassBorder,
+                            contentPadding = PaddingValues(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "⌚ Коллекция часов: $ownedCount / ${sortedWatches.size}",
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Любые часы можно улучшать в Казино → Upgrader",
+                                        color = GoldAccent.copy(alpha = 0.9f),
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
                     items(sortedWatches, key = { it.key }) { watch ->
                         val isOwned = ownedSet.contains(watch.key)
                         WatchShopRow(

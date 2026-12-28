@@ -721,15 +721,35 @@ fun BankDialog(
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Чистый Капитал (Net Worth):", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Чистый капитал",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Net Worth",
+                                            color = TextMuted,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 10.5.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    val netWorthText = String.format("%,d $", netWorth).replace(',', ' ')
                                     Text(
-                                        text = String.format("%,d $", netWorth),
+                                        text = netWorthText,
                                         color = netWorthColor,
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 15.sp
+                                        fontSize = if (netWorthText.length >= 16) 13.sp else 14.5.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        textAlign = TextAlign.End
                                     )
                                 }
                             }
@@ -789,17 +809,28 @@ private fun FinancialRow(
     value: Long,
     color: Color
 ) {
+    val valueText = String.format("%,d $", value).replace(',', ' ')
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = TextMuted, fontSize = 12.sp)
         Text(
-            text = String.format("%,d $", value),
+            text = label,
+            color = TextMuted,
+            fontSize = 12.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = valueText,
             color = color,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.sp
+            fontSize = if (valueText.length >= 16) 11.5.sp else 12.5.sp,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.End
         )
     }
 }

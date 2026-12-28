@@ -228,6 +228,13 @@ object GameData {
         PropertyModel("seaside_estate", "Поместье на Лазурном Берегу", 16000000L, 11, PropertyType.HOUSE, "Историческая усадьба у моря с собственным причалом и теннисным кортом."),
         PropertyModel("palace", "Дворцовый Комплекс", 25000000L, 12, PropertyType.HOUSE, "Величественная архитектура. Мрамор, парк и вертолетная площадка."),
         PropertyModel("sky_residence", "Пентхаус на вершине башни", 55000000L, 14, PropertyType.HOUSE, "Три этажа на высоте 400 метров над деловым центром столицы."),
+        PropertyModel("monaco_penthouse", "Пентхаус 'Tour Odéon' в Монако", 85000000L, 16, PropertyType.HOUSE, "Вид на Средиземное море, личный панорамный бассейн и водная горка с террасы."),
+        PropertyModel("como_villa", "Историческая Вилла на озере Комо", 115000000L, 18, PropertyType.HOUSE, "Итальянский мрамор, реликтовый парк, собственный причал и винный погреб XVII века."),
+        PropertyModel("beverly_megamansion", "Мега-особняк в Беверли-Хиллз", 165000000L, 20, PropertyType.HOUSE, "20 спален, боулинг, галерея суперкаров на 40 машин и приватный спа-комплекс."),
+        PropertyModel("scottish_castle", "Средневековый Замок в Шотландии", 220000000L, 22, PropertyType.HOUSE, "Настоящая каменная крепость с тысячей гектаров лесов и охотничьими угодьями."),
+        PropertyModel("dubai_palm_villa", "Дворец на Пальме Джумейра", 310000000L, 25, PropertyType.HOUSE, "Частный пляж на километр, подводная гостиная и золотые интерьеры ручной работы."),
+        PropertyModel("alpine_private_resort", "Закрытый Горнолыжный Курорт в Альпах", 480000000L, 28, PropertyType.HOUSE, "Личный склон, канатная дорога, вертолётный терминал и резиденция на вершине."),
+        PropertyModel("fortune_skyscraper", "Личный Небоскрёб 'Fortune One'", 750000000L, 32, PropertyType.HOUSE, "110 этажей стекла и титана с собственным пентхаусом и смотровой площадкой."),
 
         // Yachts
         PropertyModel("cutter", "Прогулочный катер Ocean", 150000L, 3, PropertyType.YACHT, "Компактный и маневренный катер для прогулок по рекам и заливам."),
@@ -238,16 +245,30 @@ object GameData {
         PropertyModel("superyacht", "Мегаяхта Poseidon", 8000000L, 10, PropertyType.YACHT, "Крупная люксовая суперяхта. Настоящий плавучий пятизвездочный отель."),
         PropertyModel("yacht_tri_deck", "Трёхпалубная яхта Serenity", 22000000L, 13, PropertyType.YACHT, "Резиденция на воде с бассейном, кинозалом и ангаром для водных скутеров."),
         PropertyModel("gigayacht", "Гигаяхта Eclipse", 45000000L, 15, PropertyType.YACHT, "Одна из самых больших частных яхт в мире с двумя вертолетными площадками."),
+        PropertyModel("yacht_sunreef_80", "Эко-катамаран Sunreef 80 Power", 18000000L, 12, PropertyType.YACHT, "Солнечные панели в корпусе, огромная терраса и бесшумный океанский ход."),
+        PropertyModel("yacht_flying_fox", "Суперяхта Flying Fox 136m", 95000000L, 18, PropertyType.YACHT, "Шесть палуб, двухуровневый спа-центр и 12-метровый бассейн вдоль кормы."),
+        PropertyModel("yacht_azzam", "Мегаяхта Azzam 180m", 210000000L, 24, PropertyType.YACHT, "Флагман мирового флота: скорость 30 узлов, салон длиной 29 метров и бронированный корпус."),
+        PropertyModel("yacht_submersible", "Яхта-субмарина Migaloo M5", 420000000L, 28, PropertyType.YACHT, "Погружающаяся частная резиденция с глубиной погружения до 250 метров."),
+        PropertyModel("yacht_floating_city", "Плавающий Дворец 'Atlantis Sovereign'", 820000000L, 35, PropertyType.YACHT, "Автономный морской город с ангаром для субмарин, садом и тремя вертолётными площадками."),
 
         // Extra Luxury Estates & Assets
         PropertyModel("nightclub", "Клубный дом 'Neon'", 3000000L, 6, PropertyType.BUSINESS, "Популярное заведение с концертной площадкой и авторской кухней."),
         PropertyModel("art_gallery", "Частная Галерея Искусств", 12000000L, 8, PropertyType.BUSINESS, "Коллекция редких полотен и скульптур мирового уровня."),
         PropertyModel("vineyard_estate", "Винодельческое Поместье в Тоскане", 28000000L, 10, PropertyType.BUSINESS, "Сотни гектаров элитных виноградников и собственное производство."),
+        PropertyModel("helicopter_vip", "Личный Вертолёт Airbus ACH160", 38000000L, 11, PropertyType.BUSINESS, "Быстрые перелёты над пробками прямо к вертолётной площадке вашей виллы."),
         PropertyModel("it_corp", "IT-Корпорация 'Apex'", 60000000L, 11, PropertyType.BUSINESS, "Гигант в сфере высоких технологий, разрабатывающий облачные платформы."),
+        PropertyModel("gulfstream_g700", "Частный Джет Gulfstream G700", 78000000L, 12, PropertyType.BUSINESS, "Межконтинентальный лайнер с ультрапросторным салоном и дальностью 14 000 км."),
         PropertyModel("football_club", "Европейский Футбольный Клуб", 95000000L, 13, PropertyType.BUSINESS, "Контрольный пакет акций клуба высшей лиги и современный стадион."),
+        PropertyModel("swiss_gold_vault", "Швейцарское Хранилище Золота", 130000000L, 14, PropertyType.BUSINESS, "Бронированный бункер в Альпах с тоннами банковских слитков 999.9 пробы."),
         PropertyModel("private_island", "Личный Остров на Мальдивах", 150000000L, 15, PropertyType.BUSINESS, "Собственный тропический остров посреди океана с частной виллой."),
+        PropertyModel("bombardier_8000", "Сверхзвуковой Джет Global 8000", 195000000L, 17, PropertyType.BUSINESS, "Рекордная дальность и скорость близкая к звуковому барьеру для элитных перелётов."),
         PropertyModel("private_jet_fleet", "Авиапарк Бизнес-Джетов", 240000000L, 15, PropertyType.BUSINESS, "Флот из трех дальнемагистральных частных самолетов."),
-        PropertyModel("space_station", "Личный Модуль на МКС", 350000000L, 15, PropertyType.BUSINESS, "Собственный исследовательский орбитальный модуль на околоземной орбите.")
+        PropertyModel("classic_car_museum", "Частный Музей Автомобильных Легенд", 290000000L, 20, PropertyType.BUSINESS, "50 редчайших автомобилей XX века в климатическом выставочном зале."),
+        PropertyModel("space_station", "Личный Модуль на МКС", 350000000L, 15, PropertyType.BUSINESS, "Собственный исследовательский орбитальный модуль на околоземной орбите."),
+        PropertyModel("f1_team", "Собственная Команда Формулы-1", 520000000L, 26, PropertyType.BUSINESS, "Конструкторская база, аэротруба и участие в главном чемпионате автоспорта."),
+        PropertyModel("luxury_resort_chain", "Сеть 5★ Курортов 'Imperial'", 680000000L, 30, PropertyType.BUSINESS, "Пятнадцать элитных отелей на Бали, Сейшелах, в Дубае и Куршевеле."),
+        PropertyModel("private_archipelago", "Частный Архипелаг в Тихом Океане", 950000000L, 34, PropertyType.BUSINESS, "Семь собственных островов с взлётной полосой, мариной и заповедником."),
+        PropertyModel("orbital_space_hotel", "Орбитальный Отель 'Aurelia'", 1_500_000_000L, 40, PropertyType.BUSINESS, "Первый в истории космический курорт с искусственной гравитацией и видом на Землю.")
     )
 
     val jobs = listOf(
@@ -741,6 +762,38 @@ object GameData {
             startingBid = 22000000L,
             description = "Крупный сертифицированный фрагмент лунной породы в музейном футляре.",
             category = "Реликвия (1/1)",
+            carKey = null
+        ),
+        AuctionItem(
+            id = "auc_patek_grandmaster",
+            name = "Patek Philippe Grandmaster Chime 6300A (1/1)",
+            startingBid = 31000000L,
+            description = "Самые дорогие наручные часы в истории мировых аукционов с 20 усложнениями.",
+            category = "Часы (1/1)",
+            carKey = null
+        ),
+        AuctionItem(
+            id = "auc_faberge_imperial",
+            name = "Императорское Яйцо Фаберже 'Зимнее' (1/1)",
+            startingBid = 38000000L,
+            description = "Резной горный хрусталь с платиновыми снежинками и 1300 бриллиантами.",
+            category = "Антиквариат (1/1)",
+            carKey = null
+        ),
+        AuctionItem(
+            id = "auc_pink_star_diamond",
+            name = "Розовый Бриллиант 'Pink Star' 59.6ct (1/1)",
+            startingBid = 65000000L,
+            description = "Безупречный ярко-розовый камень высшей категории чистоты IF.",
+            category = "Реликвия (1/1)",
+            carKey = null
+        ),
+        AuctionItem(
+            id = "auc_jacob_billionaire",
+            name = "Jacob & Co. Billionaire Ashoka (1/1)",
+            startingBid = 24000000L,
+            description = "Ювелирный турбийон, инкрустированный 260 каратами редких изумрудных бриллиантов.",
+            category = "Часы (1/1)",
             carKey = null
         )
     )

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -316,11 +317,17 @@ internal fun CasinoGlassOptionChip(
 fun UpgraderTab(viewModel: GameViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activeEpoch by viewModel.activeEpochTheme.collectAsState()
+    val userState by viewModel.userState.collectAsState()
     val ownedCars by viewModel.inventoryCars.collectAsState()
     val logs by viewModel.upgradeLogs.collectAsState()
 
+    val upgraderMode by viewModel.upgraderMode.collectAsState()
+    val isWatchMode = upgraderMode == "WATCHES"
+
     val sourceSelected by viewModel.selectedSourceCar.collectAsState()
     val targetSelected by viewModel.selectedTargetCar.collectAsState()
+    val sourceWatchSelected by viewModel.selectedSourceWatch.collectAsState()
+    val targetWatchSelected by viewModel.selectedTargetWatch.collectAsState()
 
     val sortedOwnedCars = remember(ownedCars) {
         ownedCars.sortedWith(
@@ -329,14 +336,25 @@ fun UpgraderTab(viewModel: GameViewModel) {
         )
     }
 
+    val ownedWatchKeys = remember(userState.purchasedWatches) {
+        userState.purchasedWatches.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+    val sortedOwnedWatches = remember(ownedWatchKeys) {
+        com.example.ui.availableWatches
+            .filter { ownedWatchKeys.contains(it.key) }
+            .sortedBy { it.price }
+    }
+
     val isSpinning by viewModel.upgraderIsSpinning.collectAsState()
     val spinAngleTarget by viewModel.upgraderResultAngle.collectAsState()
     var spinSessionId by remember { mutableIntStateOf(0) }
+    var activeSpinIsWatch by remember { mutableStateOf(false) }
     val wheelRotation = remember { Animatable(0f) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
     var showResultDialog by remember { mutableStateOf<Pair<Boolean, CarModel>?>(null) }
+    var showWatchResultDialog by remember { mutableStateOf<Pair<Boolean, com.example.ui.WatchModel>?>(null) }
     var showSourceDialog by remember { mutableStateOf(false) }
     var showTargetDialog by remember { mutableStateOf(false) }
 
@@ -356,14 +374,26 @@ fun UpgraderTab(viewModel: GameViewModel) {
                     easing = CubicBezierEasing(0.1f, 0.8f, 0.15f, 1.0f)
                 )
             )
-            viewModel.finalizeUpgraderDeterministic { won, car ->
-                showResultDialog = Pair(won, car)
-                viewModel.recordActivityProgress(
-                    earnedAmount = if (won) car.basePrice else 0L,
-                    casinoWin = if (won) car.basePrice else 0L,
-                    isUpgraderWin = won,
-                    isUpgradeDone = won
-                )
+            if (activeSpinIsWatch) {
+                viewModel.finalizeWatchUpgraderDeterministic { won, watch ->
+                    showWatchResultDialog = Pair(won, watch)
+                    viewModel.recordActivityProgress(
+                        earnedAmount = if (won) watch.price else 0L,
+                        casinoWin = if (won) watch.price else 0L,
+                        isUpgraderWin = won,
+                        isUpgradeDone = won
+                    )
+                }
+            } else {
+                viewModel.finalizeUpgraderDeterministic { won, car ->
+                    showResultDialog = Pair(won, car)
+                    viewModel.recordActivityProgress(
+                        earnedAmount = if (won) car.basePrice else 0L,
+                        casinoWin = if (won) car.basePrice else 0L,
+                        isUpgraderWin = won,
+                        isUpgradeDone = won
+                    )
+                }
             }
             scope.launch { listState.animateScrollToItem(0) }
             val normalized = ((wheelRotation.value % 360f) + 360f) % 360f
@@ -378,14 +408,19 @@ fun UpgraderTab(viewModel: GameViewModel) {
     }
 
     var wasResultDialogOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(showResultDialog) {
-        if (wasResultDialogOpen && showResultDialog == null) {
+    LaunchedEffect(showResultDialog, showWatchResultDialog) {
+        val openNow = showResultDialog != null || showWatchResultDialog != null
+        if (wasResultDialogOpen && !openNow) {
             listState.animateScrollToItem(0)
         }
-        wasResultDialogOpen = showResultDialog != null
+        wasResultDialogOpen = openNow
     }
 
-    val currentChance = viewModel.calculateUpgraderChance(sourceSelected, targetSelected)
+    val currentChance = if (isWatchMode) {
+        viewModel.calculateWatchUpgraderChance(sourceWatchSelected, targetWatchSelected)
+    } else {
+        viewModel.calculateUpgraderChance(sourceSelected, targetSelected)
+    }
 
     LazyColumn(
         state = listState,
@@ -396,6 +431,39 @@ fun UpgraderTab(viewModel: GameViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Mode switcher: Cars vs Watches
+        item {
+            AppleGlassNiche(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CasinoGlassOptionChip(
+                        title = "🚗 Авто",
+                        isSelected = !isWatchMode,
+                        enabled = !isSpinning,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("upgrader_mode_cars"),
+                        onClick = { viewModel.upgraderMode.value = "CARS" }
+                    )
+                    CasinoGlassOptionChip(
+                        title = "⌚ Часы (${com.example.ui.availableWatches.size})",
+                        isSelected = isWatchMode,
+                        enabled = !isSpinning,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("upgrader_mode_watches"),
+                        onClick = { viewModel.upgraderMode.value = "WATCHES" }
+                    )
+                }
+            }
+        }
+
         // Core interactive widget area (Apple Glass Card, 28dp, thin blue rim)
         item {
             AppleGlassCard(
@@ -417,24 +485,40 @@ fun UpgraderTab(viewModel: GameViewModel) {
                         onSpinFinished = {}
                     )
 
-                    // Upgrade Button: Primary Capsule #2F95FF -> #0A6FE8 or light glass capsule
-                    val canUpgrade = sourceSelected != null && targetSelected != null && !isSpinning
+                    // Upgrade Button
+                    val canUpgrade = if (isWatchMode) {
+                        sourceWatchSelected != null && targetWatchSelected != null && !isSpinning
+                    } else {
+                        sourceSelected != null && targetSelected != null && !isSpinning
+                    }
                     if (canUpgrade) {
                         ApplePrimaryButton(
                             text = if (isSpinning) "ЗАГРУЗКА..." else "УЛУЧШИТЬ",
                             enabled = !isSpinning,
                             onClick = {
                                 scope.launch { listState.animateScrollToItem(0) }
-                                viewModel.prepareUpgraderDeterministic(
-                                    onResultReady = { _, _ ->
-                                        spinSessionId++
-                                    },
-                                    onError = { error ->
-                                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                                    }
-                                )
+                                if (isWatchMode) {
+                                    activeSpinIsWatch = true
+                                    viewModel.prepareWatchUpgraderDeterministic(
+                                        onResultReady = { _, _ -> spinSessionId++ },
+                                        onError = { error ->
+                                            activeSpinIsWatch = false
+                                            Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                } else {
+                                    activeSpinIsWatch = false
+                                    viewModel.prepareUpgraderDeterministic(
+                                        onResultReady = { _, _ -> spinSessionId++ },
+                                        onError = { error ->
+                                            Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                }
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("upgrader_spin_button")
                         )
                     } else {
                         Box(
@@ -458,7 +542,7 @@ fun UpgraderTab(viewModel: GameViewModel) {
             }
         }
 
-        // Target / Source Chooser Side-By-Side Cards (Light Glass, 20dp, White 50% Arrow)
+        // Target / Source Chooser Side-By-Side Cards
         item {
             Row(
                 modifier = Modifier
@@ -474,7 +558,7 @@ fun UpgraderTab(viewModel: GameViewModel) {
                         .heightIn(min = 104.dp),
                     shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(12.dp),
-                    onClick = { showSourceDialog = true }
+                    onClick = { if (!isSpinning) showSourceDialog = true }
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -504,42 +588,80 @@ fun UpgraderTab(viewModel: GameViewModel) {
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        if (sourceSelected != null) {
-                            val model = GameData.cars.find { it.key == sourceSelected!!.carKey }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CarBrandLogo(
-                                    carKey = model?.key ?: "",
-                                    modifier = Modifier.size(28.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = model?.name ?: "Авто",
-                                        color = Text100,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = String.format("%,d $", model?.basePrice ?: 0L),
-                                        color = MoneyGreen,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
+                        if (isWatchMode) {
+                            val srcW = sourceWatchSelected
+                            if (srcW != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(text = srcW.emoji, fontSize = 24.sp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = srcW.name,
+                                            color = Text100,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = String.format("%,d $", srcW.price).replace(',', ' '),
+                                            color = MoneyGreen,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
+                            } else {
+                                Text(
+                                    text = "Выбрать часы из коллекции",
+                                    color = Text85,
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp
+                                )
                             }
                         } else {
-                            Text(
-                                text = "Выбрать из гаража",
-                                color = Text85,
-                                fontSize = 12.sp,
-                                lineHeight = 15.sp
-                            )
+                            val srcC = sourceSelected
+                            if (srcC != null) {
+                                val model = GameData.cars.find { it.key == srcC.carKey }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CarBrandLogo(
+                                        carKey = model?.key ?: "",
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = model?.name ?: "Авто",
+                                            color = Text100,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = String.format("%,d $", model?.basePrice ?: 0L).replace(',', ' '),
+                                            color = MoneyGreen,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Выбрать из гаража",
+                                    color = Text85,
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -552,7 +674,7 @@ fun UpgraderTab(viewModel: GameViewModel) {
                         .heightIn(min = 104.dp),
                     shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(12.dp),
-                    onClick = { showTargetDialog = true }
+                    onClick = { if (!isSpinning) showTargetDialog = true }
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -582,41 +704,79 @@ fun UpgraderTab(viewModel: GameViewModel) {
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        if (targetSelected != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CarBrandLogo(
-                                    carKey = targetSelected!!.key,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = targetSelected!!.name,
-                                        color = Text100,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = String.format("%,d $", targetSelected!!.basePrice),
-                                        color = MoneyGreen,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
+                        if (isWatchMode) {
+                            val tgtW = targetWatchSelected
+                            if (tgtW != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(text = tgtW.emoji, fontSize = 24.sp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tgtW.name,
+                                            color = Text100,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = String.format("%,d $", tgtW.price).replace(',', ' '),
+                                            color = MoneyGreen,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
+                            } else {
+                                Text(
+                                    text = "Выбрать часы-цель",
+                                    color = Text85,
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp
+                                )
                             }
                         } else {
-                            Text(
-                                text = "Выбрать цель",
-                                color = Text85,
-                                fontSize = 12.sp,
-                                lineHeight = 15.sp
-                            )
+                            val tgtC = targetSelected
+                            if (tgtC != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CarBrandLogo(
+                                        carKey = tgtC.key,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tgtC.name,
+                                            color = Text100,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = String.format("%,d $", tgtC.basePrice).replace(',', ' '),
+                                            color = MoneyGreen,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Выбрать цель",
+                                    color = Text85,
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -626,7 +786,7 @@ fun UpgraderTab(viewModel: GameViewModel) {
         // Listing Source Choices
         item {
             Text(
-                text = "Шаг 1: Выберите предмет для ставки:",
+                text = if (isWatchMode) "Шаг 1: Выберите часы для ставки:" else "Шаг 1: Выберите предмет для ставки:",
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -634,50 +794,30 @@ fun UpgraderTab(viewModel: GameViewModel) {
             )
         }
 
-        if (ownedCars.isEmpty()) {
-            item {
-                Text(
-                    text = "У вас нет доступных машин для улучшения.",
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-        } else {
-            items(sortedOwnedCars, key = { it.id }) { car ->
-                val model = GameData.cars.find { it.key == car.carKey }
-                if (model != null) {
-                    val isSel = sourceSelected?.id == car.id && !car.isFavorite
-                    val isFav = car.isFavorite
-                    val (displayCarName, _) = com.example.utils.EpochSkinMapper.getItemDisplay(
-                        epochKey = activeEpoch.key,
-                        baseItemKey = model.key,
-                        defaultName = model.name,
-                        defaultEmoji = model.emoji
+        if (isWatchMode) {
+            if (sortedOwnedWatches.isEmpty()) {
+                item {
+                    Text(
+                        text = "У вас пока нет часов для улучшения. Купите любые часы во вкладке «Роскошь» в Магазине!",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
                     )
+                }
+            } else {
+                items(sortedOwnedWatches, key = { "watch_src_${it.key}" }) { watch ->
+                    val isSel = sourceWatchSelected?.key == watch.key
                     AppleGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = if (isFav) 0.68f else 1f },
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            when {
-                                isFav -> GoldAccent.copy(alpha = 0.42f)
-                                isSel -> GoldAccent
-                                else -> Color.White.copy(alpha = 0.10f)
-                            }
-                        ),
+                        border = BorderStroke(1.dp, if (isSel) GoldAccent else Color.White.copy(alpha = 0.10f)),
                         contentPadding = PaddingValues(12.dp),
                         onClick = {
-                            if (isFav) {
-                                Toast.makeText(
-                                    context,
-                                    "Машина в избранном! Снимите защиту в гараже.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                viewModel.selectedSourceCar.value = car
+                            if (!isSpinning) {
+                                viewModel.selectedSourceWatch.value = watch
+                                if ((targetWatchSelected?.price ?: 0L) <= watch.price) {
+                                    viewModel.selectedTargetWatch.value = null
+                                }
                             }
                         }
                     ) {
@@ -691,49 +831,110 @@ fun UpgraderTab(viewModel: GameViewModel) {
                                     .weight(1f)
                                     .padding(end = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                CarBrandLogo(carKey = model.key, modifier = Modifier.size(26.dp))
-                                Text(
-                                    text = displayCarName,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            if (isFav) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(GoldAccent.copy(alpha = 0.16f))
-                                        .border(0.8.dp, GoldAccent.copy(alpha = 0.45f), CircleShape)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = "Защищено в избранном",
-                                        tint = GoldAccent,
-                                        modifier = Modifier.size(11.dp)
+                                Text(text = watch.emoji, fontSize = 22.sp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = watch.name,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Избранное",
-                                        color = GoldAccent,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        softWrap = false
+                                        text = "+${(watch.multiplierBonus * 100).toInt()}% к доходу",
+                                        color = NeonGreen,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                            } else {
+                            }
+                            Text(
+                                text = String.format("%,d $", watch.price).replace(',', ' '),
+                                color = GoldAccent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Listing Target Watch Choices
+            val srcWatch = sourceWatchSelected
+            if (srcWatch != null) {
+                val validWatchTargets = com.example.ui.availableWatches
+                    .filter { it.price > srcWatch.price && !ownedWatchKeys.contains(it.key) }
+                    .sortedBy { it.price }
+
+                item {
+                    Text(
+                        text = "Шаг 2: Выберите часы-цель (дороже ${srcWatch.name}):",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (validWatchTargets.isEmpty()) {
+                    item {
+                        Text(
+                            text = "Все более дорогие часы уже в вашей коллекции!",
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    items(validWatchTargets, key = { "watch_tgt_${it.key}" }) { target ->
+                        val isSel = targetWatchSelected?.key == target.key
+                        AppleGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, if (isSel) NeonGreen else Color.White.copy(alpha = 0.10f)),
+                            contentPadding = PaddingValues(12.dp),
+                            onClick = { if (!isSpinning) viewModel.selectedTargetWatch.value = target }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(text = target.emoji, fontSize = 22.sp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = target.name,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "+${(target.multiplierBonus * 100).toInt()}% к доходу",
+                                            color = SkyBlue,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = String.format("%,d $", model.basePrice),
-                                    color = GoldAccent,
+                                    text = String.format("%,d $", target.price).replace(',', ' '),
+                                    color = NeonGreen,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.5.sp,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -742,73 +943,184 @@ fun UpgraderTab(viewModel: GameViewModel) {
                     }
                 }
             }
-        }
-
-        // Listing Target Choices (Only show cars that are MORE expensive than source selected!)
-        if (sourceSelected != null) {
-            val srcModel = GameData.cars.find { it.key == sourceSelected!!.carKey }
-            val sourcePrice = srcModel?.basePrice ?: 0L
-
-            item {
-                Text(
-                    text = "Шаг 2: Выберите цель (дороже ${srcModel?.name}):",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth()
-                )
+        } else {
+            if (ownedCars.isEmpty()) {
+                item {
+                    Text(
+                        text = "У вас нет доступных машин для улучшения.",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                items(sortedOwnedCars, key = { it.id }) { car ->
+                    val model = GameData.cars.find { it.key == car.carKey }
+                    if (model != null) {
+                        val isSel = sourceSelected?.id == car.id && !car.isFavorite
+                        val isFav = car.isFavorite
+                        val (displayCarName, _) = com.example.utils.EpochSkinMapper.getItemDisplay(
+                            epochKey = activeEpoch.key,
+                            baseItemKey = model.key,
+                            defaultName = model.name,
+                            defaultEmoji = model.emoji
+                        )
+                        AppleGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { alpha = if (isFav) 0.68f else 1f },
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    isFav -> GoldAccent.copy(alpha = 0.42f)
+                                    isSel -> GoldAccent
+                                    else -> Color.White.copy(alpha = 0.10f)
+                                }
+                            ),
+                            contentPadding = PaddingValues(12.dp),
+                            onClick = {
+                                if (isFav) {
+                                    Toast.makeText(
+                                        context,
+                                        "Машина в избранном! Снимите защиту в гараже.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    viewModel.selectedSourceCar.value = car
+                                }
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CarBrandLogo(carKey = model.key, modifier = Modifier.size(26.dp))
+                                    Text(
+                                        text = displayCarName,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isFav) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(GoldAccent.copy(alpha = 0.16f))
+                                            .border(0.8.dp, GoldAccent.copy(alpha = 0.45f), CircleShape)
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = "Защищено в избранном",
+                                            tint = GoldAccent,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = "Избранное",
+                                            color = GoldAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = String.format("%,d $", model.basePrice).replace(',', ' '),
+                                        color = GoldAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
-            val validTargets = GameData.cars.filter { it.basePrice > sourcePrice }.sortedBy { it.basePrice }
-            items(validTargets, key = { it.key }) { target ->
-                val isSel = targetSelected?.key == target.key
-                AppleGlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSel) NeonGreen else Color.White.copy(alpha = 0.10f)
-                    ),
-                    contentPadding = PaddingValues(12.dp),
-                    onClick = { viewModel.selectedTargetCar.value = target }
-                ) {
-                    Row(
+            // Listing Target Choices (Only show cars that are MORE expensive than source selected!)
+            val srcCar = sourceSelected
+            if (srcCar != null) {
+                val srcModel = GameData.cars.find { it.key == srcCar.carKey }
+                val sourcePrice = srcModel?.basePrice ?: 0L
+
+                item {
+                    Text(
+                        text = "Шаг 2: Выберите цель (дороже ${srcModel?.name}):",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                val validTargets = GameData.cars.filter { it.basePrice > sourcePrice }.sortedBy { it.basePrice }
+                items(validTargets, key = { it.key }) { target ->
+                    val isSel = targetSelected?.key == target.key
+                    AppleGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSel) NeonGreen else Color.White.copy(alpha = 0.10f)
+                        ),
+                        contentPadding = PaddingValues(12.dp),
+                        onClick = { viewModel.selectedTargetCar.value = target }
                     ) {
                         Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CarBrandLogo(carKey = target.key, modifier = Modifier.size(26.dp))
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CarBrandLogo(carKey = target.key, modifier = Modifier.size(26.dp))
+                                Text(
+                                    text = target.name,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
-                                text = target.name,
-                                color = Color.White,
+                                text = String.format("%,d $", target.basePrice).replace(',', ' '),
+                                color = NeonGreen,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.5.sp,
+                                fontSize = 13.sp,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false
                             )
                         }
-                        Text(
-                            text = String.format("%,d $", target.basePrice),
-                            color = NeonGreen,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
                     }
                 }
             }
         }
     }
 
-    // --- Upgrader Win/Lose popup ---
+    // --- Upgrader Car Win/Lose popup ---
     val resultEntry = showResultDialog
     if (resultEntry != null) {
         val (won, car) = resultEntry
@@ -831,10 +1143,33 @@ fun UpgraderTab(viewModel: GameViewModel) {
         )
     }
 
+    // --- Upgrader Watch Win/Lose popup ---
+    val watchResultEntry = showWatchResultDialog
+    if (watchResultEntry != null) {
+        val (won, watch) = watchResultEntry
+        GlassDialog(
+            onDismissRequest = { showWatchResultDialog = null },
+            type = if (won) GlassDialogType.SUCCESS else GlassDialogType.FAILURE,
+            title = if (won) "ЧАСЫ УЛУЧШЕНЫ!" else "К СОЖАЛЕНИЮ, ПРОВАЛ",
+            text = if (won) {
+                "Поздравляем! Вы получили:\n${watch.emoji} ${watch.name}\nБонус: +${(watch.multiplierBonus * 100).toInt()}% к доходам!"
+            } else {
+                "Ставка сгорела. Исходные часы безвозвратно удалены из вашей коллекции."
+            },
+            confirmButton = {
+                ApplePrimaryButton(
+                    text = "Продолжить",
+                    onClick = { showWatchResultDialog = null },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        )
+    }
+
     if (showSourceDialog) {
         GlassDialog(
             onDismissRequest = { showSourceDialog = false },
-            title = "Выберите машину для ставки",
+            title = if (isWatchMode) "Выберите часы для ставки" else "Выберите машину для ставки",
             confirmButton = {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -848,97 +1183,142 @@ fun UpgraderTab(viewModel: GameViewModel) {
                 }
             }
         ) {
-            if (ownedCars.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "У вас нет доступных машин для улучшения. Купите машину в магазине!",
-                        color = TextMuted,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            } else {
-                val srcListState = rememberLazyListState()
-                LazyColumn(
-                    state = srcListState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 340.dp)
-                        .verticalScrollEdgeFade(srcListState, topFade = 18.dp, bottomFade = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(sortedOwnedCars, key = { it.id }) { car ->
-                        val model = GameData.cars.find { it.key == car.carKey }
-                        if (model != null) {
-                            val isSel = sourceSelected?.id == car.id && !car.isFavorite
-                            val isFav = car.isFavorite
-                            val (displayCarName, _) = com.example.utils.EpochSkinMapper.getItemDisplay(
-                                epochKey = activeEpoch.key,
-                                baseItemKey = model.key,
-                                defaultName = model.name,
-                                defaultEmoji = model.emoji
-                            )
+            if (isWatchMode) {
+                if (sortedOwnedWatches.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "У вас пока нет часов. Купите их во вкладке «Роскошь» в Магазине!",
+                            color = TextMuted,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    val srcWatchListState = rememberLazyListState()
+                    LazyColumn(
+                        state = srcWatchListState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 340.dp)
+                            .verticalScrollEdgeFade(srcWatchListState, topFade = 18.dp, bottomFade = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(sortedOwnedWatches, key = { it.key }) { watch ->
+                            val isSel = sourceWatchSelected?.key == watch.key
                             GlassListRow(
-                                modifier = Modifier.graphicsLayer { alpha = if (isFav) 0.68f else 1f },
                                 isSelected = isSel,
                                 onClick = {
-                                    if (isFav) {
-                                        Toast.makeText(
-                                            context,
-                                            "Машина в избранном! Снимите защиту в гараже.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    } else {
-                                        viewModel.selectedSourceCar.value = car
-                                        showSourceDialog = false
+                                    viewModel.selectedSourceWatch.value = watch
+                                    if ((targetWatchSelected?.price ?: 0L) <= watch.price) {
+                                        viewModel.selectedTargetWatch.value = null
                                     }
+                                    showSourceDialog = false
                                 },
-                                icon = {
-                                    CarBrandLogo(
-                                        carKey = model.key,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                },
-                                title = displayCarName,
-                                subtitle = if (isFav) {
-                                    String.format("Защищена • Цена: %,d $", model.basePrice)
-                                } else {
-                                    String.format("Цена: %,d $", model.basePrice)
-                                },
-                                trailing = if (isFav) {
-                                    {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(GoldAccent.copy(alpha = 0.16f))
-                                                .border(0.8.dp, GoldAccent.copy(alpha = 0.45f), CircleShape)
-                                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Lock,
-                                                contentDescription = "В избранном",
-                                                tint = GoldAccent,
-                                                modifier = Modifier.size(11.dp)
-                                            )
-                                            Text(
-                                                text = "Защита",
-                                                color = GoldAccent,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-                                } else null
+                                icon = { Text(text = watch.emoji, fontSize = 24.sp) },
+                                title = watch.name,
+                                subtitle = String.format("Цена: %,d $ • +%d%%", watch.price, (watch.multiplierBonus * 100).toInt()).replace(',', ' ')
                             )
+                        }
+                    }
+                }
+            } else {
+                if (ownedCars.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "У вас нет доступных машин для улучшения. Купите машину в магазине!",
+                            color = TextMuted,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    val srcListState = rememberLazyListState()
+                    LazyColumn(
+                        state = srcListState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 340.dp)
+                            .verticalScrollEdgeFade(srcListState, topFade = 18.dp, bottomFade = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(sortedOwnedCars, key = { it.id }) { car ->
+                            val model = GameData.cars.find { it.key == car.carKey }
+                            if (model != null) {
+                                val isSel = sourceSelected?.id == car.id && !car.isFavorite
+                                val isFav = car.isFavorite
+                                val (displayCarName, _) = com.example.utils.EpochSkinMapper.getItemDisplay(
+                                    epochKey = activeEpoch.key,
+                                    baseItemKey = model.key,
+                                    defaultName = model.name,
+                                    defaultEmoji = model.emoji
+                                )
+                                GlassListRow(
+                                    modifier = Modifier.graphicsLayer { alpha = if (isFav) 0.68f else 1f },
+                                    isSelected = isSel,
+                                    onClick = {
+                                        if (isFav) {
+                                            Toast.makeText(
+                                                context,
+                                                "Машина в избранном! Снимите защиту в гараже.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            viewModel.selectedSourceCar.value = car
+                                            showSourceDialog = false
+                                        }
+                                    },
+                                    icon = {
+                                        CarBrandLogo(
+                                            carKey = model.key,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    },
+                                    title = displayCarName,
+                                    subtitle = if (isFav) {
+                                        String.format("Защищена • Цена: %,d $", model.basePrice).replace(',', ' ')
+                                    } else {
+                                        String.format("Цена: %,d $", model.basePrice).replace(',', ' ')
+                                    },
+                                    trailing = if (isFav) {
+                                        {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(GoldAccent.copy(alpha = 0.16f))
+                                                    .border(0.8.dp, GoldAccent.copy(alpha = 0.45f), CircleShape)
+                                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Lock,
+                                                    contentDescription = "В избранном",
+                                                    tint = GoldAccent,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Text(
+                                                    text = "Защита",
+                                                    color = GoldAccent,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    } else null
+                                )
+                            }
                         }
                     }
                 }
@@ -949,7 +1329,7 @@ fun UpgraderTab(viewModel: GameViewModel) {
     if (showTargetDialog) {
         GlassDialog(
             onDismissRequest = { showTargetDialog = false },
-            title = "Выберите цель улучшения",
+            title = if (isWatchMode) "Выберите часы-цель" else "Выберите цель улучшения",
             confirmButton = {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -963,26 +1343,9 @@ fun UpgraderTab(viewModel: GameViewModel) {
                 }
             }
         ) {
-            if (sourceSelected == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Пожалуйста, сначала выберите вашу машину (Ваша Ставка).",
-                        color = TextMuted,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            } else {
-                val srcModel = GameData.cars.find { it.key == sourceSelected!!.carKey }
-                val sourcePrice = srcModel?.basePrice ?: 0L
-                val validTargets = GameData.cars.filter { it.basePrice > sourcePrice }.sortedBy { it.basePrice }
-
-                if (validTargets.isEmpty()) {
+            if (isWatchMode) {
+                val srcWatch = sourceWatchSelected
+                if (srcWatch == null) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -990,45 +1353,125 @@ fun UpgraderTab(viewModel: GameViewModel) {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Вы выбрали самую дорогую машину! Нет доступных целей для улучшения.",
+                            text = "Сначала выберите ваши часы (Ваша Ставка).",
                             color = TextMuted,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center
                         )
                     }
                 } else {
-                    val tgtListState = rememberLazyListState()
-                    LazyColumn(
-                        state = tgtListState,
+                    val validWatchTargets = com.example.ui.availableWatches
+                        .filter { it.price > srcWatch.price && !ownedWatchKeys.contains(it.key) }
+                        .sortedBy { it.price }
+                    if (validWatchTargets.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Все более дорогие часы уже есть в вашей коллекции!",
+                                color = TextMuted,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        val tgtWatchListState = rememberLazyListState()
+                        LazyColumn(
+                            state = tgtWatchListState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 340.dp)
+                                .verticalScrollEdgeFade(tgtWatchListState, topFade = 18.dp, bottomFade = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(validWatchTargets, key = { it.key }) { target ->
+                                val isSel = targetWatchSelected?.key == target.key
+                                GlassListRow(
+                                    isSelected = isSel,
+                                    onClick = {
+                                        viewModel.selectedTargetWatch.value = target
+                                        showTargetDialog = false
+                                    },
+                                    icon = { Text(text = target.emoji, fontSize = 24.sp) },
+                                    title = target.name,
+                                    subtitle = String.format("Цена: %,d $ • +%d%%", target.price, (target.multiplierBonus * 100).toInt()).replace(',', ' ')
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val srcCar = sourceSelected
+                if (srcCar == null) {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 340.dp)
-                            .verticalScrollEdgeFade(tgtListState, topFade = 18.dp, bottomFade = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        items(validTargets, key = { it.key }) { target ->
-                            val isSel = targetSelected?.key == target.key
-                            val (displayCarName, _) = com.example.utils.EpochSkinMapper.getItemDisplay(
-                                epochKey = activeEpoch.key,
-                                baseItemKey = target.key,
-                                defaultName = target.name,
-                                defaultEmoji = target.emoji
+                        Text(
+                            text = "Пожалуйста, сначала выберите вашу машину (Ваша Ставка).",
+                            color = TextMuted,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    val srcModel = GameData.cars.find { it.key == srcCar.carKey }
+                    val sourcePrice = srcModel?.basePrice ?: 0L
+                    val validTargets = GameData.cars.filter { it.basePrice > sourcePrice }.sortedBy { it.basePrice }
+
+                    if (validTargets.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Вы выбрали самую дорогую машину! Нет доступных целей для улучшения.",
+                                color = TextMuted,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
                             )
-                            GlassListRow(
-                                isSelected = isSel,
-                                onClick = {
-                                    viewModel.selectedTargetCar.value = target
-                                    showTargetDialog = false
-                                },
-                                icon = {
-                                    CarBrandLogo(
-                                        carKey = target.key,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                },
-                                title = displayCarName,
-                                subtitle = String.format("Цена: %,d $", target.basePrice)
-                            )
+                        }
+                    } else {
+                        val tgtListState = rememberLazyListState()
+                        LazyColumn(
+                            state = tgtListState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 340.dp)
+                                .verticalScrollEdgeFade(tgtListState, topFade = 18.dp, bottomFade = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(validTargets, key = { it.key }) { target ->
+                                val isSel = targetSelected?.key == target.key
+                                val (displayCarName, _) = com.example.utils.EpochSkinMapper.getItemDisplay(
+                                    epochKey = activeEpoch.key,
+                                    baseItemKey = target.key,
+                                    defaultName = target.name,
+                                    defaultEmoji = target.emoji
+                                )
+                                GlassListRow(
+                                    isSelected = isSel,
+                                    onClick = {
+                                        viewModel.selectedTargetCar.value = target
+                                        showTargetDialog = false
+                                    },
+                                    icon = {
+                                        CarBrandLogo(
+                                            carKey = target.key,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    },
+                                    title = displayCarName,
+                                    subtitle = String.format("Цена: %,d $", target.basePrice).replace(',', ' ')
+                                )
+                            }
                         }
                     }
                 }

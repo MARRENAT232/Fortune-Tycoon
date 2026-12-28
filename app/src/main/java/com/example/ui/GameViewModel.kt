@@ -171,8 +171,13 @@ class GameViewModel @JvmOverloads constructor(
     val activeJobKey = _activeJobKey.asStateFlow()
 
     // Upgrader screen choices
+    val upgraderMode = MutableStateFlow("CARS") // "CARS" | "WATCHES"
     val selectedSourceCar = MutableStateFlow<InventoryCar?>(null)
     val selectedTargetCar = MutableStateFlow<CarModel?>(null)
+    val selectedSourceWatch = MutableStateFlow<WatchModel?>(null)
+    val selectedTargetWatch = MutableStateFlow<WatchModel?>(null)
+    private val _overchargePurchaseCount = MutableStateFlow(0)
+    val overchargePurchaseCount = _overchargePurchaseCount.asStateFlow()
 
     // Crash Game local state
     private val _crashStatus = MutableStateFlow("IDLE") // IDLE, RUNNING, CRASHED, SUCCESS
@@ -2346,6 +2351,35 @@ class GameViewModel @JvmOverloads constructor(
         return repository.deductEnergyIfSufficient(amount, now)
     }
 
+    fun getEnergyOverchargeStep(state: UserState): Int {
+        val maxEnergy = 100 + state.level * 5
+        val excessAboveMax = (state.energy - maxEnergy).coerceAtLeast(0)
+        val excessStep = excessAboveMax / 50
+        val storedCount = sharedPrefs.getInt("energy_overcharge_purchases", _overchargePurchaseCount.value).coerceAtLeast(0)
+        if (_overchargePurchaseCount.value != storedCount) {
+            _overchargePurchaseCount.value = storedCount
+        }
+        return (storedCount + excessStep).coerceIn(0, 35)
+    }
+
+    fun getEnergyBoostPrice(item: EnergyBoostItem, state: UserState): Long {
+        if (!item.allowOvercharge) return item.price
+        val step = getEnergyOverchargeStep(state)
+        if (step <= 0) return item.price
+        val raw = item.price.toDouble() * Math.pow(1.45, step.toDouble())
+        val capped = raw.toLong().coerceIn(item.price, 50_000_000_000L)
+        return when {
+            capped >= 1_000_000L -> ((capped + 5_000L) / 10_000L) * 10_000L
+            capped >= 100_000L -> ((capped + 500L) / 1_000L) * 1_000L
+            else -> ((capped + 250L) / 500L) * 500L
+        }
+    }
+
+    fun getEnergyOverchargeMultiplier(state: UserState): Double {
+        val step = getEnergyOverchargeStep(state)
+        return Math.pow(1.45, step.toDouble())
+    }
+
     fun buyEnergyBoost(
         item: EnergyBoostItem,
         onSuccess: (newEnergy: Int) -> Unit,
@@ -2353,8 +2387,10 @@ class GameViewModel @JvmOverloads constructor(
     ) {
         viewModelScope.launch {
             try {
+                val freshState = repository.getOrInitializeUserState()
+                val authoritativeCost = getEnergyBoostPrice(item, freshState)
                 val result = repository.buyEnergyBoost(
-                    cost = item.price,
+                    cost = authoritativeCost,
                     addEnergy = item.energyAmount,
                     fillToMax = item.fillToMax,
                     allowOvercharge = item.allowOvercharge,
@@ -2362,10 +2398,15 @@ class GameViewModel @JvmOverloads constructor(
                 )
                 when {
                     result >= 0 -> {
+                        if (item.allowOvercharge) {
+                            val nextCount = (sharedPrefs.getInt("energy_overcharge_purchases", 0) + 1).coerceAtMost(500)
+                            sharedPrefs.edit().putInt("energy_overcharge_purchases", nextCount).apply()
+                            _overchargePurchaseCount.value = nextCount
+                        }
                         SoundEffects.playCash()
                         onSuccess(result)
                     }
-                    result == -1 -> onError("Недостаточно средств! Требуется ${String.format("%,d", item.price)} $.")
+                    result == -1 -> onError("Недостаточно средств! Требуется ${String.format("%,d", authoritativeCost).replace(',', ' ')} $.")
                     result == -2 -> onError("Энергия уже заполнена! Для перегрузки выберите Элитный Изотоник X-Pro.")
                     else -> onError("Не удалось пополнить энергию.")
                 }
@@ -2596,6 +2637,136 @@ class GameViewModel @JvmOverloads constructor(
             selectedSourceCar.value = null
             selectedTargetCar.value = null
 
+            onFinished(won, target)
+        }
+    }
+
+    // --- Watch Upgrader Workflow ---
+
+    fun calculateWatchUpgraderChance(source: WatchModel?, target: WatchModel?): Double {
+        if (source == null || target == null) return 0.0
+        val srcVal = source.price
+        val targetVal = target.price
+        if (targetVal <= 0L) return 0.0
+        if (srcVal >= targetVal) return 95.0
+        var chance = (srcVal.toDouble() / targetVal.toDouble()) * 100.0
+        if (userState.value.factionId == "elite_club") {
+            chance *= 1.05
+        }
+        return chance.coerceIn(2.0, 95.0)
+    }
+
+    fun prepareWatchUpgraderDeterministic(onResultReady: (Boolean, Float) -> Unit, onError: (String) -> Unit) {
+        if (upgraderIsSpinning.value) return
+        val src = selectedSourceWatch.value
+        val target = selectedTargetWatch.value
+        if (src == null || target == null) {
+            onError("Выберите исходные и целевые часы!")
+            return
+        }
+        if (target.price <= src.price) {
+            onError("Целевые часы должны стоить дороже исходных!")
+            return
+        }
+        val chance = calculateWatchUpgraderChance(src, target)
+        upgraderIsSpinning.value = true
+
+        viewModelScope.launch {
+            try {
+                val freshState = repository.getOrInitializeUserState()
+                val ownedList = freshState.purchasedWatches.split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .toMutableList()
+                if (!ownedList.contains(src.key)) {
+                    upgraderIsSpinning.value = false
+                    selectedSourceWatch.value = null
+                    onError("Исходные часы не найдены в вашей коллекции!")
+                    return@launch
+                }
+                if (ownedList.contains(target.key)) {
+                    upgraderIsSpinning.value = false
+                    selectedTargetWatch.value = null
+                    onError("Эти целевые часы уже есть в вашей коллекции!")
+                    return@launch
+                }
+
+                // Remove staked watch immediately to prevent duplicate spin exploit
+                ownedList.remove(src.key)
+                val updatedMultiplier = (freshState.permanentMultiplier - src.multiplierBonus).coerceAtLeast(1.0f)
+                repository.updateUserState(
+                    freshState.copy(
+                        purchasedWatches = ownedList.joinToString(","),
+                        permanentMultiplier = updatedMultiplier
+                    )
+                )
+
+                val roll = Random.nextDouble(0.0, 100.0)
+                val won = roll <= chance
+                upgraderResultIsWin.value = won
+
+                val successArc = (chance / 100.0 * 360.0).toFloat()
+                val targetAngle = if (won) {
+                    Random.nextFloat() * (successArc - 10f).coerceAtLeast(1f) + 5f
+                } else {
+                    Random.nextFloat() * (350f - successArc).coerceAtLeast(1f) + successArc + 5f
+                }
+                upgraderResultAngle.value = targetAngle + (360f * 6)
+                onResultReady(won, upgraderResultAngle.value)
+            } catch (e: Exception) {
+                upgraderIsSpinning.value = false
+                onError("Ошибка: ${e.localizedMessage ?: "неизвестная ошибка"}")
+            }
+        }
+    }
+
+    fun finalizeWatchUpgraderDeterministic(onFinished: (Boolean, WatchModel) -> Unit) {
+        val won = upgraderResultIsWin.value
+        val target = selectedTargetWatch.value ?: run {
+            upgraderIsSpinning.value = false
+            return
+        }
+        val srcName = selectedSourceWatch.value?.name ?: "Часы"
+
+        viewModelScope.launch {
+            if (won) {
+                val freshState = repository.getOrInitializeUserState()
+                val ownedList = freshState.purchasedWatches.split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .toMutableList()
+                if (!ownedList.contains(target.key)) {
+                    ownedList.add(target.key)
+                }
+                repository.updateUserState(
+                    freshState.copy(
+                        purchasedWatches = ownedList.joinToString(","),
+                        permanentMultiplier = freshState.permanentMultiplier + target.multiplierBonus
+                    )
+                )
+                repository.addLog(
+                    UpgradeLog(
+                        gameMode = "UPGRADER",
+                        sourceCarName = "⌚ $srcName",
+                        targetCarName = "⌚ ${target.name}",
+                        status = "SUCCESS",
+                        profitValue = target.price
+                    )
+                )
+            } else {
+                repository.addLog(
+                    UpgradeLog(
+                        gameMode = "UPGRADER",
+                        sourceCarName = "⌚ $srcName",
+                        targetCarName = "⌚ ${target.name}",
+                        status = "FAIL",
+                        profitValue = 0L
+                    )
+                )
+            }
+            upgraderIsSpinning.value = false
+            selectedSourceWatch.value = null
+            selectedTargetWatch.value = null
             onFinished(won, target)
         }
     }
@@ -6158,15 +6329,49 @@ class GameViewModel @JvmOverloads constructor(
 }
 
 val availableWatches = listOf(
+    // Классика и старт (10K – 150K)
     WatchModel("casio", "Casio Vintage Slate", "⌚", 10000L, 0.05f, "+5% к доходам. Стильная японская классика."),
+    WatchModel("seiko_presage", "Seiko Presage Cocktail Time", "🍸", 18000L, 0.06f, "+6% к доходам. Изящный японский гильошированный циферблат."),
     WatchModel("tissot_prx", "Tissot PRX Powermatic", "⏱️", 28000L, 0.08f, "+8% к доходам. Швейцарская точность с интегрированным браслетом."),
+    WatchModel("hamilton_ventura", "Hamilton Ventura Skeleton", "🔺", 42000L, 0.09f, "+9% к доходам. Культовый асимметричный корпус со скелетоном."),
     WatchModel("apple_watch", "Apple Watch Ultra", "🍏", 55000L, 0.10f, "+10% к доходам. Спортивный титановый корпус."),
+    WatchModel("longines_master", "Longines Master Moonphase", "🌘", 78000L, 0.12f, "+12% к доходам. Элегантный лунный календарь из Сент-Имье."),
+    WatchModel("tag_heuer_monaco", "TAG Heuer Monaco Gulf", "🏁", 105000L, 0.13f, "+13% к доходам. Квадратный хронограф легенд автоспорта."),
     WatchModel("omega_speedmaster", "Omega Speedmaster Moonwatch", "🌙", 135000L, 0.15f, "+15% к доходам. Легендарный хронограф с историей."),
+
+    // Премиум и бизнес (180K – 1.5M)
+    WatchModel("tudor_black_bay", "Tudor Black Bay 58 Bronze", "🥉", 180000L, 0.16f, "+16% к доходам. Живая патина бронзового дайверского корпуса."),
+    WatchModel("breitling_navitimer", "Breitling Navitimer B01", "✈️", 230000L, 0.18f, "+18% к доходам. Легендарная авиационная логарифмическая линейка."),
     WatchModel("rolex", "Rolex Submariner", "👑", 280000L, 0.20f, "+20% к доходам. Классический дайверский статус."),
+    WatchModel("cartier_santos", "Cartier Santos Gold", "✨", 360000L, 0.22f, "+22% к доходам. Ювелирная классика из жёлтого золота 18 карат."),
+    WatchModel("panerai_luminor", "Panerai Luminor Marina Carbotech", "🌊", 440000L, 0.24f, "+24% к доходам. Итальянский морской характер и сверхпрочный карбон."),
+    WatchModel("iwc_big_pilot", "IWC Big Pilot Perpetual", "🧭", 560000L, 0.26f, "+26% к доходам. Вечный календарь в крупном авиаторском корпусе."),
     WatchModel("ap_royal_oak", "Audemars Piguet Royal Oak", "💠", 720000L, 0.28f, "+28% к доходам. Восьмиугольный безель и тонкая ручная отделка."),
+    WatchModel("rolex_daytona_panda", "Rolex Cosmograph Daytona Panda", "🐼", 950000L, 0.30f, "+30% к доходам. Самый желанный стальной хронограф современности."),
+    WatchModel("rolex_daydate_meteorite", "Rolex Day-Date Platinum Meteorite", "☄️", 1250000L, 0.33f, "+33% к доходам. Платина 950 и циферблат из метеорита Гибеон."),
     WatchModel("patek", "Patek Philippe Nautilus", "⚓", 1500000L, 0.35f, "+35% к доходам. Редкий коллекционный хронограф."),
+
+    // Высшее часовое искусство (2.1M – 25M)
+    WatchModel("patek_aquanaut", "Patek Philippe Aquanaut Travel Time", "🌍", 2100000L, 0.37f, "+37% к доходам. Спортивный шедевр с двойным часовым поясом."),
+    WatchModel("hublot_big_bang_sapphire", "Hublot Big Bang Unico Sapphire", "🧊", 2600000L, 0.39f, "+39% к доходам. Полностью прозрачный корпус из искусственного сапфира."),
     WatchModel("vacheron_overseas", "Vacheron Constantin Tourbillon", "⚜️", 3200000L, 0.42f, "+42% к доходам. Высокое часовое искусство Женевы."),
-    WatchModel("rm", "Richard Mille Carbon", "🚀", 6500000L, 0.50f, "+50% к доходам. Сверхлегкий карбоновый корпус.")
+    WatchModel("blancpain_fifty_fathoms", "Blancpain Fifty Fathoms Tourbillon", "🔱", 4100000L, 0.44f, "+44% к доходам. Морская легенда с парящим турбийоном."),
+    WatchModel("jlc_gyrotourbillon", "Jaeger-LeCoultre Reverso Gyrotourbillon", "🌀", 5200000L, 0.47f, "+47% к доходам. Двусторонний шедевр со сферическим турбийоном."),
+    WatchModel("rm", "Richard Mille Carbon", "🚀", 6500000L, 0.50f, "+50% к доходам. Сверхлегкий карбоновый корпус."),
+    WatchModel("breguet_classique", "Breguet Classique Grande Complication", "🎻", 8800000L, 0.54f, "+54% к доходам. Ручная гравировка и двойной турбийон."),
+    WatchModel("alange_zeitwerk", "A. Lange & Söhne Zeitwerk Minute Repeater", "🔔", 11500000L, 0.58f, "+58% к доходам. Немецкое совершенство с акустическим боем."),
+    WatchModel("ap_royal_oak_concept", "AP Royal Oak Concept Tourbillon", "🦾", 15000000L, 0.62f, "+62% к доходам. Авангардная титановая архитектура механизма."),
+    WatchModel("rm_11_03_mclaren", "Richard Mille RM 11-03 McLaren", "🏎️", 19500000L, 0.66f, "+66% к доходам. Карбоновый хронограф из мира гиперкаров."),
+    WatchModel("patek_5270p", "Patek Philippe Grand Complications 5270P", "👑", 25000000L, 0.70f, "+70% к доходам. Вечный календарь с хронографом в платине."),
+
+    // Ультра-эксклюзив и шедевры коллекций (35M – 450M)
+    WatchModel("rm_50_03_tourbillon", "Richard Mille RM 50-03 Tourbillon", "⚡", 35000000L, 0.75f, "+75% к доходам. Сверхпрочный корпус из графенового композита."),
+    WatchModel("jacob_bugatti_chiron", "Jacob & Co. Bugatti Chiron Tourbillon", "🔥", 48000000L, 0.80f, "+80% к доходам. Работающий миниатюрный блок цилиндров W16 внутри часов."),
+    WatchModel("rm_56_02_sapphire", "Richard Mille RM 56-02 Sapphire", "💎", 68000000L, 0.86f, "+86% к доходам. Монолитная архитектура на стальных тросах в сапфире."),
+    WatchModel("jacob_astronomia", "Jacob & Co. Astronomia Solar Imperial", "🪐", 95000000L, 0.92f, "+92% к доходам. Вращающаяся планетная система из сапфиров и бриллиантов."),
+    WatchModel("patek_grandmaster_chime", "Patek Philippe Grandmaster Chime", "🏆", 150000000L, 1.00f, "+100% к доходам. Двусторонний шедевр с двадцатью усложнениями."),
+    WatchModel("jacob_billionaire_emerald", "Jacob & Co. Billionaire Emerald", "💚", 260000000L, 1.12f, "+112% к доходам. Инкрустация редкими колумбийскими изумрудами 189 карат."),
+    WatchModel("graff_hallucination", "Graff Diamonds Hallucination", "🌈", 450000000L, 1.25f, "+125% к доходам. Абсолютный бриллиантовый уникум стоимостью с дворец.")
 )
 
 data class CityNewsItem(
